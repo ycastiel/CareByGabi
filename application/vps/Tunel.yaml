@@ -1,0 +1,22 @@
+# Somente homologação, após configurar e verificar o Access no domínio completo.
+services:
+  tunel:
+    image: cloudflare/cloudflared:2026.12.2
+    user: "65532:65532"
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunel"]
+    volumes:
+      - "${PRIVADO:?}/tunel:/run/secrets/tunel:ro"
+    depends_on:
+      web:
+        condition: service_healthy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [entrada, saida]
+    restart: unless-stopped
+    mem_limit: 192m
+    cpus: 0.35
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+networks:
+  saida: {}

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import type {
-  Paciente, Prontuario, RegistroClinico, RegistroFormulario, CategoriaRegistro,
-} from '../../javascript/paginas/pacientes/Modelos'
+import type { Paciente } from '../../javascript/paginas/pacientes/Modelos'
+import type { Prontuario, RegistroClinico, RegistroFormulario, CategoriaRegistro } from '../../javascript/paginas/prontuarios/Modelos'
 import { CampoIcone } from '../../javascript/componentes/CampoIcone'
 import { Icone } from '../../javascript/componentes/Icone'
 import { dataBR, dataHoraBR } from '../../javascript/helpers/Formatacao'
@@ -29,9 +28,13 @@ export function ProntuariosPagina({ pacientes, prontuarios, versaoRegistros, ocu
   aoAbrir, aoListarRegistros, aoSalvarRegistro, aoFinalizarRegistro, aoEncerrar }: Props) {
   const [busca, setBusca] = useState('')
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null)
-  const [registros, setRegistros] = useState<RegistroClinico[]>([])
-  const [carregando, setCarregando] = useState(false)
-  const [erroLocal, setErroLocal] = useState('')
+  const [consulta, setConsulta] = useState<{
+    id: string; versao: number; registros: RegistroClinico[]; erro: string
+  } | null>(null)
+  const atual = consulta?.id === selecionadoId && consulta?.versao === versaoRegistros ? consulta : null
+  const registros = atual?.registros ?? []
+  const erroLocal = atual?.erro ?? ''
+  const carregando = !!selecionadoId && !atual
   const [form, setForm] = useState<RegistroFormulario>({ ...formularioVazio })
   const [editandoId, setEditandoId] = useState<string | null>(null)
 
@@ -45,26 +48,24 @@ export function ProntuariosPagina({ pacientes, prontuarios, versaoRegistros, ocu
 
   useEffect(() => {
     let ativo = true
-    if (!selecionadoId) { setRegistros([]); setErroLocal(''); return }
-    // Limpa os registros do paciente anterior antes de carregar os dados atuais.
-    setRegistros([])
-    setErroLocal('')
-    setCarregando(true)
+    if (!selecionadoId) return
+    const chave = { id: selecionadoId, versao: versaoRegistros }
     void aoListarRegistros(selecionadoId).then(dados => {
-      if (ativo) setRegistros(dados)
+      if (ativo) setConsulta({ ...chave, registros: dados, erro: '' })
     }).catch(erro => {
-      if (ativo) setErroLocal(erro instanceof Error ? erro.message : 'Erro ao carregar registros.')
-    }).finally(() => { if (ativo) setCarregando(false) })
+      if (ativo) setConsulta({ ...chave, registros: [],
+        erro: erro instanceof Error ? erro.message : 'Erro ao carregar registros.' })
+    })
     return () => { ativo = false }
   }, [selecionadoId, versaoRegistros, aoListarRegistros])
 
   // Evita manter no formulário texto de outro prontuário.
   function selecionar(id: string | null) {
+    if (id === selecionadoId) return
     setSelecionadoId(id)
     setForm({ ...formularioVazio })
     setEditandoId(null)
-    setRegistros([])
-    setErroLocal('')
+    setConsulta(null)
   }
 
   async function abrirPaciente(pacienteId: string) {
@@ -106,7 +107,7 @@ export function ProntuariosPagina({ pacientes, prontuarios, versaoRegistros, ocu
       <h1>Prontuários</h1><p>Registros demonstrativos separados dos dados administrativos.</p></div>
     </div>
     <div className="alerta-prontuario" role="note"><Icone nome="escudo" tamanho={20}/>
-      <span><strong>Ambiente de treinamento.</strong> Utilize apenas nomes e textos fictícios. Esta etapa não possui controle de acesso profissional, trilha de auditoria completa ou proteção adequada para prontuários reais.</span>
+      <span><strong>Ambiente de treinamento.</strong> Utilize apenas nomes e textos fictícios. A revisão de acessos e auditoria para uso clínico continua pendente.</span>
     </div>
     <div className="prontuario-layout">
       <aside className="cartao prontuario-pacientes" aria-label="Pacientes com acompanhamento clínico">

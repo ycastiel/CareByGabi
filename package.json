@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "npm run dev -w frontend",
     "build": "npm run build -w frontend",
-    "preview": "npm run preview -w frontend"
+    "preview": "npm run preview -w frontend",
+    "estrutura": "node application/config/VerificarEstrutura.mjs",
+    "conferir": "npm run estrutura && npm run lint -w frontend && oxlint -c frontend/.oxlintrc.json application/frontend/start && npm run build"
   }
 }

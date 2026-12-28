@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Credenciais, Paciente } from '../../javascript/paginas/pacientes/Modelos'
+import type { Paciente } from '../../javascript/paginas/pacientes/Modelos'
 import { CampoIcone } from '../../javascript/componentes/CampoIcone'
 import { Icone } from '../../javascript/componentes/Icone'
 import { documentosApi } from '../../javascript/paginas/documentos/ApiDocumentos'
 import { arquivosApi } from '../../javascript/paginas/documentos/ApiArquivos'
-import type { Anexo, Documento, DocumentoFormulario, TipoDocumento } from '../../javascript/paginas/documentos/Tipos'
-import '../../css/paginas/avaliacoes/avaliacoes.css'
+import type { Anexo, Documento, DocumentoFormulario, TipoDocumento } from '../../javascript/paginas/documentos/Modelos'
+import '../../css/componentes/Modulos.css'
 
 const tipos: Record<TipoDocumento, string> = {
   DECLARACAO: 'Declaração', ATESTADO_PSICOLOGICO: 'Atestado psicológico',
@@ -17,7 +17,7 @@ const tipos: Record<TipoDocumento, string> = {
 function vazio(id: string): DocumentoFormulario {
   return { pacienteId: id, tipo: 'DECLARACAO', titulo: '', conteudo: '' }
 }
-export function DocumentosPagina({ credenciais, pacientes }: { credenciais: Credenciais; pacientes: Paciente[] }) {
+export function DocumentosPagina({ pacientes }: { pacientes: Paciente[] }) {
   const [pacienteId, setPacienteId] = useState(pacientes[0]?.id ?? '')
   const [documentos, setDocumentos] = useState<Documento[]>([])
   const [anexos, setAnexos] = useState<Anexo[]>([])
@@ -32,18 +32,17 @@ export function DocumentosPagina({ credenciais, pacientes }: { credenciais: Cred
 
   useEffect(() => {
     let ativo = true
-    void documentosApi.listar(credenciais).then(lista => { if (ativo) setDocumentos(lista) })
+    void documentosApi.listar().then(lista => { if (ativo) setDocumentos(lista) })
       .catch(e => { if (ativo) setErro(e instanceof Error ? e.message : 'Falha ao carregar documentos.') })
     return () => { ativo = false }
-  }, [credenciais])
+  }, [])
   useEffect(() => {
     let ativo = true
-    setAnexos([])
-    if (pacienteId) void arquivosApi.listar(credenciais, pacienteId).then(lista => {
+    if (pacienteId) void arquivosApi.listar(pacienteId).then(lista => {
       if (ativo) setAnexos(lista)
     }).catch(e => { if (ativo) setErro(e instanceof Error ? e.message : 'Falha ao carregar anexos.') })
     return () => { ativo = false }
-  }, [credenciais, pacienteId])
+  }, [pacienteId])
 
   const docsPaciente = useMemo(() => documentos.filter(d => d.pacienteId === pacienteId), [documentos, pacienteId])
   const edicaoBloqueada = !!editando && documentos.find(d => d.id === editando)?.situacao !== 'RASCUNHO'
@@ -56,7 +55,7 @@ export function DocumentosPagina({ credenciais, pacientes }: { credenciais: Cred
     setOcupado(true); setErro(''); setAviso('')
     try {
       await operacao()
-      setDocumentos(await documentosApi.listar(credenciais))
+      setDocumentos(await documentosApi.listar())
       setEditando(undefined)
       setAviso(mensagem)
     } catch (e) { setErro(e instanceof Error ? e.message : 'Operação não concluída.') }
@@ -65,15 +64,15 @@ export function DocumentosPagina({ credenciais, pacientes }: { credenciais: Cred
   async function salvar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
     await acao(() => editando
-      ? documentosApi.editar(credenciais, editando, form) : documentosApi.criar(credenciais, form),
+      ? documentosApi.editar(editando, form) : documentosApi.criar(form),
     editando ? 'Rascunho atualizado.' : 'Documento fictício salvo no PostgreSQL.')
   }
   async function mudarSituacao(d: Documento, destino: 'emitir' | 'cancelar') {
     if (!window.confirm(destino === 'emitir'
       ? 'Marcar como emitido? O texto não poderá mais ser editado.'
       : 'Cancelar este documento? Seu conteúdo será preservado no histórico.')) return
-    await acao(() => destino === 'emitir' ? documentosApi.emitir(credenciais, d.id)
-      : documentosApi.cancelar(credenciais, d.id), destino === 'emitir' ? 'Documento marcado como emitido.' : 'Documento cancelado.')
+    await acao(() => destino === 'emitir' ? documentosApi.emitir(d.id)
+      : documentosApi.cancelar(d.id), destino === 'emitir' ? 'Documento marcado como emitido.' : 'Documento cancelado.')
   }
   async function enviar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault()
@@ -81,8 +80,8 @@ export function DocumentosPagina({ credenciais, pacientes }: { credenciais: Cred
     if (arquivo.size > 8 * 1024 * 1024) { setErro('O limite de anexo é 8 MiB.'); return }
     setOcupado(true); setErro(''); setAviso('')
     try {
-      await arquivosApi.enviar(credenciais, pacienteId, arquivo, selecionadoParaAnexo || undefined)
-      setAnexos(await arquivosApi.listar(credenciais, pacienteId))
+      await arquivosApi.enviar(pacienteId, arquivo, selecionadoParaAnexo || undefined)
+      setAnexos(await arquivosApi.listar(pacienteId))
       setArquivo(null)
       // O input é refeito após limpar pelo atributo key, evitando manter o arquivo anterior.
       setChaveArquivo(v => v + 1)
@@ -94,7 +93,7 @@ export function DocumentosPagina({ credenciais, pacientes }: { credenciais: Cred
   async function baixar(a: Anexo) {
     setOcupado(true); setErro('')
     try {
-      const blob = await arquivosApi.baixar(credenciais, a.id)
+      const blob = await arquivosApi.baixar(a.id)
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url; link.download = a.nomeOriginal
@@ -109,13 +108,17 @@ export function DocumentosPagina({ credenciais, pacientes }: { credenciais: Cred
       {aba === 'documentos' && <button className="botao primario" disabled={!pacienteId || ocupado} onClick={() => abrir()}>
         <Icone nome="adicionar" tamanho={18}/> Novo documento</button>}</div>
     <div className="modulo-aviso" role="note"><Icone nome="escudo" tamanho={19}/><span>
-      Ambiente exclusivamente local. Não faça upload de arquivos reais, documentos pessoais ou informações clínicas verdadeiras.
+      Ambiente de testes. Não faça upload de arquivos reais, documentos pessoais ou informações clínicas verdadeiras.
       A marcação “Emitido” é somente demonstrativa; não gera assinatura ou documento profissional válido.</span></div>
     {erro && <div className="aviso erro" role="alert">{erro}</div>}
     {aviso && <div className="aviso sucesso" role="status">{aviso}</div>}
     <div className="modulo-secao" style={{ marginBottom: 19 }}>
       <label className="modulo-seletor">Paciente fictício
-        <CampoIcone icone="usuario"><select value={pacienteId} onChange={e => {
+        <CampoIcone icone="usuario"><select disabled={ocupado} value={pacienteId} onChange={e => {
+          setAnexos([])
+          setChaveArquivo(v => v + 1)
+          setErro('')
+          setAviso('')
           setPacienteId(e.target.value); setSelecionadoParaAnexo(''); setArquivo(null)
         }}><option value="">Selecione...</option>{pacientes.map(p => <option value={p.id} key={p.id}>{p.nome}</option>)}</select></CampoIcone>
       </label>

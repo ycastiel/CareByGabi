@@ -57,3 +57,12 @@ backups/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Credenciais e dados do servidor ficam fora do repositório
+**/privado/
+**/copias/
+*.env
+!*.env.example
+*.pem
+*.key
+*.tar.gz

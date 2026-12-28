@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import type { CategoriaServico, Servico, ServicoFormulario } from '../../javascript/paginas/pacientes/Modelos'
+import type { CategoriaServico, Servico, ServicoFormulario } from '../../javascript/paginas/servicos/Modelos'
 import { CampoIcone } from '../../javascript/componentes/CampoIcone'
 import { Icone } from '../../javascript/componentes/Icone'
 import { Modal } from '../../javascript/componentes/Modal'

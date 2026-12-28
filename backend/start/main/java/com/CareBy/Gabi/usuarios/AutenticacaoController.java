@@ -11,7 +11,8 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,7 +44,13 @@ public class AutenticacaoController {
     private final HttpSessionSecurityContextRepository contextoRepo;
     private final CsrfTokenRepository csrfRepo;
     private final PasswordEncoder encoder;
-    private final Map<String, Tentativa> tentativas = new ConcurrentHashMap<>();
+    // Memória limitada por instância. O Access restringe a audiência da homologação.
+    private final Map<String, Tentativa> tentativas = Collections.synchronizedMap(
+        new LinkedHashMap<>(128, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<String, Tentativa> item) {
+                return size() > 4096;
+            }
+        });
 
     public AutenticacaoController(JdbcTemplate jdbc, AuthenticationManager gerenciador,
         HttpSessionSecurityContextRepository contextoRepo, CsrfTokenRepository csrfRepo,
@@ -64,7 +71,7 @@ public class AutenticacaoController {
     public Perfil entrar(@Valid @RequestBody CredenciaisLogin entrada,
             HttpServletRequest request, HttpServletResponse response) {
         String email = entrada.email().strip().toLowerCase(Locale.ROOT);
-        if (email.length() > 320 || entrada.senha().length() > 200) {
+        if (email.length() > 320 || entrada.senha().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email ou senha inválidos.");
         }
         String chave = email + ":" + request.getRemoteAddr();
@@ -79,7 +86,7 @@ public class AutenticacaoController {
                 UsernamePasswordAuthenticationToken.unauthenticated(email, entrada.senha()));
             tentativas.remove(chave);
             // Impede reutilização de um ID de sessão anterior ao login (session fixation).
-            HttpSession sessao = request.getSession(true);
+            request.getSession(true);
             request.changeSessionId();
             SecurityContext contexto = SecurityContextHolder.createEmptyContext();
             contexto.setAuthentication(autenticado);

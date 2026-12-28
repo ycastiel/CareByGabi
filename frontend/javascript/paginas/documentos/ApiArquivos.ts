@@ -1,16 +1,15 @@
-import type { Credenciais } from '../pacientes/Modelos'
-import { baixarDemo, requisitarDemo } from '../../helpers/ClienteDemo'
-import type { Anexo } from '../documentos/Tipos'
+import { baixar, requisitar } from '../compartilhado/ClienteHttp'
+import type { Anexo } from './Modelos'
 
 export const arquivosApi = {
-  listar: (c: Credenciais, pacienteId: string) => requisitarDemo<Anexo[]>(c,
+  listar: (pacienteId: string) => requisitar<Anexo[]>(
     `/arquivos?pacienteId=${encodeURIComponent(pacienteId)}`),
-  enviar: (c: Credenciais, pacienteId: string, arquivo: File, documentoId?: string) => {
+  enviar: (pacienteId: string, arquivo: File, documentoId?: string) => {
     const form = new FormData()
     form.append('pacienteId', pacienteId)
     if (documentoId) form.append('documentoId', documentoId)
     form.append('arquivo', arquivo, arquivo.name)
-    return requisitarDemo<Anexo>(c, '/arquivos', { method: 'POST', body: form })
+    return requisitar<Anexo>('/arquivos', { method: 'POST', body: form })
   },
-  baixar: (c: Credenciais, id: string) => baixarDemo(c, `/arquivos/${id}/download`),
+  baixar: (id: string) => baixar(`/arquivos/${id}/download`),
 }
