@@ -4,13 +4,11 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 /** Endpoints exclusivamente demonstrativos; nunca publicar com Basic Auth de um único usuário. */
 @RestController
-@Profile("demo")
 @RequestMapping("/api/financeiro")
 public class FinanceiroController {
     private final FinanceiroService service;

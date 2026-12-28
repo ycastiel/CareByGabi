@@ -4,7 +4,7 @@ export type CategoriaServico = 'CLINICO' | 'ORGANIZACIONAL' | 'OUTRO'
 export type ModalidadeAgendamento = 'PRESENCIAL' | 'ONLINE'
 export type SituacaoAgendamento = 'AGENDADO' | 'CONFIRMADO' | 'REALIZADO' | 'CANCELADO' | 'NAO_COMPARECEU'
 
-export interface Credenciais { usuario: string; senha: string }
+export interface Credenciais { usuario: string }
 export interface Paciente {
   id: string
   nome: string

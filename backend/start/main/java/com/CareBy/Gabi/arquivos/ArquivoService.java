@@ -2,7 +2,7 @@ package com.CareBy.Gabi.arquivos;
 
 import com.CareBy.Gabi.helpers.ExcecaoNegocio;
 import com.CareBy.Gabi.documentos.DocumentoService;
-import com.CareBy.Gabi.prontuarios.AutorDemo;
+import com.CareBy.Gabi.prontuarios.AutorRegistro;
 import java.io.IOException;
 import java.nio.file.*;
 import java.security.MessageDigest;
@@ -14,24 +14,22 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-/** Arquivos exclusivamente de demonstração: fora do public e nunca servidos por URL estática. */
+/** Arquivos privados fora do public; em produção requer storage durável e backups. */
 @Service
-@Profile("demo")
 public class ArquivoService {
     private static final int MAX_BYTES = 8 * 1024 * 1024;
     private final JdbcTemplate jdbc;
-    private final AutorDemo autor;
+    private final AutorRegistro autor;
     private final DocumentoService documentos;
     private final String pastaConfigurada;
 
-    public ArquivoService(JdbcTemplate jdbc, AutorDemo autor, DocumentoService documentos,
+    public ArquivoService(JdbcTemplate jdbc, AutorRegistro autor, DocumentoService documentos,
         @Value("${CAREBYGABI_STORAGE_DIR:}") String pastaConfigurada) {
         this.jdbc = jdbc;
         this.autor = autor;
@@ -76,7 +74,7 @@ public class ArquivoService {
                 INSERT INTO arquivos (id, paciente_id, documento_id, enviado_por_id, finalidade,
                     nome_original, mime_type, tamanho_bytes, chave_armazenamento, checksum_sha256)
                 VALUES (?, ?, ?, ?, 'ANEXO', ?, ?, ?, ?, ?)
-                """, id, pacienteId, documentoId, autor.garantirAutor(), nome, mime, bytes.length, chave, hash);
+                """, id, pacienteId, documentoId, autor.idAtual(), nome, mime, bytes.length, chave, hash);
             return new ArquivoResponse(id, pacienteId, documentoId, nome, mime, bytes.length, hash,
                 obterData(id));
         } catch (Exception e) {

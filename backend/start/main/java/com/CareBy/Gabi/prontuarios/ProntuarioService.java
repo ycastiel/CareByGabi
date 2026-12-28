@@ -6,21 +6,19 @@ import com.CareBy.Gabi.pacientes.PacienteRepository;
 import com.CareBy.Gabi.pacientes.VinculoPaciente;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Profile("demo")
 public class ProntuarioService {
     private final ProntuarioRepository prontuarios;
     private final RegistroClinicoRepository registros;
     private final PacienteRepository pacientes;
-    private final AutorDemo autor;
+    private final AutorRegistro autor;
 
     public ProntuarioService(ProntuarioRepository prontuarios, RegistroClinicoRepository registros,
-                            PacienteRepository pacientes, AutorDemo autor) {
+                            PacienteRepository pacientes, AutorRegistro autor) {
         this.prontuarios = prontuarios;
         this.registros = registros;
         this.pacientes = pacientes;
@@ -57,7 +55,7 @@ public class ProntuarioService {
     public RegistroResponse criarRegistro(UUID prontuarioId, RegistroRequest dados) {
         Prontuario p = buscarBloqueando(prontuarioId);
         exigirAberto(p);
-        RegistroClinico r = RegistroClinico.rascunho(p, autor.garantirAutor(),
+        RegistroClinico r = RegistroClinico.rascunho(p, autor.idAtual(),
             dados.categoria(), dados.conteudo().trim());
         return RegistroResponse.de(registros.saveAndFlush(r));
     }
