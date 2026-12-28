@@ -1,28 +1,26 @@
 package com.CareBy.Gabi.avaliacoes;
 
 import com.CareBy.Gabi.helpers.ExcecaoNegocio;
-import com.CareBy.Gabi.prontuarios.AutorDemo;
+import com.CareBy.Gabi.prontuarios.AutorRegistro;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Avaliações fictícias: snapshots JSONB, sem scoring automatizado e sem diagnóstico por IA. */
+/** Avaliações com snapshots JSONB; não gera diagnósticos automaticamente. */
 @Service
-@Profile("demo")
 public class AvaliacaoService {
     private final JdbcTemplate jdbc;
     private final JsonMapper json;
-    private final AutorDemo autor;
+    private final AutorRegistro autor;
 
-    public AvaliacaoService(JdbcTemplate jdbc, JsonMapper json, AutorDemo autor) {
+    public AvaliacaoService(JdbcTemplate jdbc, JsonMapper json, AutorRegistro autor) {
         this.jdbc = jdbc;
         this.json = json;
         this.autor = autor;
@@ -50,7 +48,7 @@ public class AvaliacaoService {
                 contexto, objetivo, modelo_codigo, modelo_versao, dados_criterios,
                 sintese_rascunho, situacao)
             VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 1, CAST(? AS jsonb), ?, 'RASCUNHO')
-            """, id, req.pacienteId(), autor.garantirAutor(), req.tipo().name(),
+            """, id, req.pacienteId(), autor.idAtual(), req.tipo().name(),
             req.titulo().trim(), opcional(req.contexto()), opcional(req.objetivo()),
             json.writeValueAsString(req.criterios()), opcional(req.sinteseRascunho()));
         return obter(id);

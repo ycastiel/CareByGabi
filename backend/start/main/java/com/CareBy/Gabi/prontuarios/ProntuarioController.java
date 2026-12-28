@@ -4,12 +4,10 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@Profile("demo") // Rotas clínicas disponíveis SOMENTE no perfil local de demonstração.
 @RequestMapping("/api/prontuarios")
 public class ProntuarioController {
     private final ProntuarioService service;

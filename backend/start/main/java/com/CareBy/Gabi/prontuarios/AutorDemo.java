@@ -10,13 +10,13 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @Profile("demo")
-public class AutorDemo {
+public class AutorDemo implements AutorRegistro {
     private static final UUID ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private final JdbcTemplate jdbc;
 
     public AutorDemo(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
-    public UUID garantirAutor() {
+    @Override public UUID idAtual() {
         jdbc.update("""
             INSERT INTO usuarios (id, nome, email, senha_hash, ativo)
             VALUES (?, 'Profissional fictício (DEMO)', 'profissional-demo@carebygabi.invalid',

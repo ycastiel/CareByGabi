@@ -4,12 +4,10 @@ import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@Profile("demo")
 @RequestMapping("/api/documentos")
 public class DocumentoController {
     private final DocumentoService service;

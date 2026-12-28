@@ -1,13 +1,12 @@
 package com.CareBy.Gabi.documentos;
 
 import com.CareBy.Gabi.helpers.ExcecaoNegocio;
-import com.CareBy.Gabi.prontuarios.AutorDemo;
+import com.CareBy.Gabi.prontuarios.AutorRegistro;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -15,11 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Documentos fictícios em TEXTO. Não gera laudo oficial, PDF assinado ou atestado clínico. */
 @Service
-@Profile("demo")
 public class DocumentoService {
     private final JdbcTemplate jdbc;
-    private final AutorDemo autor;
-    public DocumentoService(JdbcTemplate jdbc, AutorDemo autor) { this.jdbc = jdbc; this.autor = autor; }
+    private final AutorRegistro autor;
+    public DocumentoService(JdbcTemplate jdbc, AutorRegistro autor) { this.jdbc = jdbc; this.autor = autor; }
 
     private static final String COLUNAS = """
         SELECT d.id, d.paciente_id, p.nome AS paciente_nome, d.tipo, d.modelo, d.modelo_versao,
@@ -40,7 +38,7 @@ public class DocumentoService {
             INSERT INTO documentos (id, paciente_id, autor_id, tipo, titulo, conteudo,
                 modelo, modelo_versao, situacao)
             VALUES (?, ?, ?, ?, ?, ?, 'PADRAO', 1, 'RASCUNHO')
-            """, id, dados.pacienteId(), autor.garantirAutor(), dados.tipo().name(),
+            """, id, dados.pacienteId(), autor.idAtual(), dados.tipo().name(),
             dados.titulo().trim(), dados.conteudo().trim());
         return obter(id);
     }

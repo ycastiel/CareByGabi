@@ -2,48 +2,11 @@ import type {
   Agendamento, AgendamentoFormulario, Credenciais, Paciente, PacienteFormulario,
   Servico, ServicoFormulario, Prontuario, RegistroClinico, RegistroFormulario,
 } from '../pacientes/Modelos'
-
-export class ErroApi extends Error {
-  readonly status: number
-  constructor(status: number, mensagem: string) {
-    super(mensagem)
-    this.status = status
-    this.name = 'ErroApi'
-  }
+import { requisitar, ErroApi } from '../compartilhado/ClienteHttp'
+export { ErroApi }
+function requisicao<T>(_c: Credenciais, rota: string, opcoes: RequestInit = {}): Promise<T> {
+  return requisitar<T>(rota, opcoes)
 }
-
-function tokenBasico({ usuario, senha }: Credenciais): string {
-  const bytes = new TextEncoder().encode(`${usuario}:${senha}`)
-  const binario = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
-  return btoa(binario)
-}
-
-async function requisicao<T>(credenciais: Credenciais, rota: string, opcoes: RequestInit = {}): Promise<T> {
-  let resposta: Response
-  try {
-    resposta = await fetch(`/api${rota}`, {
-      ...opcoes,
-      credentials: 'omit',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Basic ${tokenBasico(credenciais)}`,
-        ...(opcoes.body ? { 'Content-Type': 'application/json' } : {}),
-        ...opcoes.headers,
-      },
-    })
-  } catch {
-    throw new ErroApi(0, 'Não foi possível acessar a API. O Spring Boot está em execução na porta 8080?')
-  }
-  if (!resposta.ok) {
-    const conteudo: unknown = await resposta.json().catch(() => null)
-    const mensagem = conteudo && typeof conteudo === 'object' && 'mensagem' in conteudo
-      && typeof conteudo.mensagem === 'string' ? conteudo.mensagem : null
-    if (resposta.status === 401) throw new ErroApi(401, 'Usuário ou senha incorretos para a demonstração local.')
-    throw new ErroApi(resposta.status, mensagem ?? `Não foi possível concluir a operação (HTTP ${resposta.status}).`)
-  }
-  return resposta.json() as Promise<T>
-}
-
 const json = (valor: unknown) => JSON.stringify(valor)
 export const api = {
   pacientes: {

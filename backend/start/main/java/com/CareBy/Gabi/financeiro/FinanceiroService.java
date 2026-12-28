@@ -8,7 +8,6 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -16,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 /** Financeiro do MVP local. Nenhuma cobrança ou pagamento é criado automaticamente pela agenda. */
 @Service
-@Profile("demo")
 public class FinanceiroService {
     private final JdbcTemplate jdbc;
     public FinanceiroService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
