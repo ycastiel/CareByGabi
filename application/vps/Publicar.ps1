@@ -122,7 +122,9 @@ if ($Acao -notin @('Compilar','Plano')) {
 }
 if ($Acao -eq 'Conferir') {
     Etapa-Care 'Consulta de recursos e projetos. Nenhum deploy'
-    Executar-SshCare 'set -e; nproc; free -h; df -h / /var/lib/docker; sudo docker compose version; sudo docker compose ls -a; sudo docker ps --format "{{.Names}} {{.Status}} {{.Ports}}"; sudo docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}"'
+
+    Executar-SshCare 'set -e; nproc; free -h; df -h / /var/lib/docker; sudo docker compose version; sudo docker compose ls -a; sudo docker ps; sudo docker stats --no-stream'
+
     return
 }
 if ($Acao -in @('Compilar','Publicar')) {
@@ -143,7 +145,7 @@ if ($Acao -in @('Compilar','Publicar')) {
         Preparar-Artefatos $temp $saida
         if ($Acao -eq 'Compilar') { Write-Host 'Compilacao concluida sem conectar a VPS.'; return }
         Etapa-Care 'Inventario antes de publicar'
-        Executar-SshCare 'set -e; free -h; df -h /; sudo docker compose version; sudo docker stats --no-stream --format "{{.Name}} {{.CPUPerc}} {{.MemUsage}}"'
+        Executar-SshCare 'set -e; free -h; df -h /; sudo docker compose version; sudo docker stats --no-stream'
         Write-Host "Versao $id. Confira os recursos livres. Na atualizacao, o CareByGabi de teste sera interrompido para copia."
         Confirmar-Care 'Publicar'
         Etapa-Care 'Transferencia pela chave SSH existente'
