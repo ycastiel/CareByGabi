@@ -1,32 +1,10 @@
-# React + TypeScript + Vite
+# CareByGabi • frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Execute `npm ci` e `npm run dev` na raiz. O Vite abre em `http://127.0.0.1:5173` e encaminha `/api` para o Spring local. Use o perfil `dev` com sessão e mantenha `VITE_API_BASE_URL` vazio para essa origem. O perfil `demo` antigo é incompatível com esse login.
 
-Currently, two official plugins are available:
+- A entrada está em `application/frontend/start`. Os arquivos de configuração ficam em `application/config`.
+- Em `frontend/javascript/paginas`, cada domínio define seu `Modelos.ts` e seus clientes `Api*.ts`. O cliente HTTP de sessão e os tipos usados no painel estão em `compartilhado`.
+- As telas ficam em `frontend/paginas`. As cores vêm de `frontend/css/global.css`. Classes usadas por vários módulos ficam em `frontend/css/componentes/Modulos.css`.
+- Mantenha PascalCase no código, minúsculas nas pastas e os nomes de configuração esperados pelas ferramentas. O logotipo é importado pelo componente e processado pelo Vite.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Para checar o projeto, rode `npm run conferir` na raiz. O build sai em `application/frontend/artefatos`. Consulte [o guia de homologação](../docs/Homologacao.md) antes de publicar.

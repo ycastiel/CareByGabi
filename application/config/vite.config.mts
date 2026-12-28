@@ -7,7 +7,7 @@ const caminho = (relativo: string) => fileURLToPath(new URL(relativo, import.met
 export default defineConfig({
   plugins: [react()],
   root: caminho('../frontend/start/'),
-  publicDir: caminho('../../frontend/public/'),
+  publicDir: false,
   cacheDir: caminho('../../node_modules/.vite/frontend/'),
   server: {
     host: '127.0.0.1',

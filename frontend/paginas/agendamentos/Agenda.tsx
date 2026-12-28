@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { Agendamento, AgendamentoFormulario, ModalidadeAgendamento, Paciente,
-  Servico, SituacaoAgendamento } from '../../javascript/paginas/pacientes/Modelos'
+import type { Agendamento, AgendamentoFormulario, ModalidadeAgendamento, SituacaoAgendamento } from '../../javascript/paginas/agendamentos/Modelos'
+import type { Paciente } from '../../javascript/paginas/pacientes/Modelos'
+import type { Servico } from '../../javascript/paginas/servicos/Modelos'
 import { CampoIcone } from '../../javascript/componentes/CampoIcone'
 import { Icone } from '../../javascript/componentes/Icone'
 import { Modal } from '../../javascript/componentes/Modal'

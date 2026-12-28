@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -111,12 +112,14 @@ public class SegurancaConfig {
     }
 
     @Bean
-    SecurityFilterChain filtroSeguro(HttpSecurity http, CorsConfigurationSource cors,
+    SecurityFilterChain filtroSeguro(HttpSecurity http,
+            @Qualifier("origensPermitidas") CorsConfigurationSource cors,
             HttpSessionSecurityContextRepository contexto, CsrfTokenRepository csrf,
             JdbcTemplate jdbc) throws Exception {
         // Uma conta desativada ou cuja senha tenha mudado deixa de ter acesso,
         // inclusive se uma sessão antiga ainda existir na memória.
         http.authorizeHttpRequests(auth -> auth
+            .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
             .requestMatchers(HttpMethod.OPTIONS, "/api/**").permitAll()
             .requestMatchers("/api/auth/csrf", "/api/auth/login", "/api/auth/logout").permitAll()
             .requestMatchers("/api/**").access((authentication, request) -> {
@@ -144,11 +147,13 @@ public class SegurancaConfig {
                 .authenticationEntryPoint((request, response, error) -> {
                     response.setStatus(401);
                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                     response.getWriter().write("{\"mensagem\":\"Sessão não autenticada.\"}");
                 })
                 .accessDeniedHandler((request, response, error) -> {
                     response.setStatus(403);
                     response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                    response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                     response.getWriter().write("{\"mensagem\":\"Acesso negado ou sessão expirada.\"}");
                 }));
         return http.build();

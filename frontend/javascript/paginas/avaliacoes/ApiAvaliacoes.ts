@@ -1,12 +1,11 @@
-import type { Credenciais } from '../pacientes/Modelos'
-import { requisitarDemo } from '../../helpers/ClienteDemo'
-import type { Avaliacao, AvaliacaoFormulario } from './Tipos'
+import { requisitar } from '../compartilhado/ClienteHttp'
+import type { Avaliacao, AvaliacaoFormulario } from './Modelos'
 
 export const avaliacoesApi = {
-  listar: (c: Credenciais) => requisitarDemo<Avaliacao[]>(c, '/avaliacoes'),
-  criar: (c: Credenciais, dados: AvaliacaoFormulario) => requisitarDemo<Avaliacao>(c, '/avaliacoes',
+  listar: () => requisitar<Avaliacao[]>('/avaliacoes'),
+  criar: (dados: AvaliacaoFormulario) => requisitar<Avaliacao>('/avaliacoes',
     { method: 'POST', body: JSON.stringify(dados) }),
-  editar: (c: Credenciais, id: string, dados: AvaliacaoFormulario) => requisitarDemo<Avaliacao>(c,
+  editar: (id: string, dados: AvaliacaoFormulario) => requisitar<Avaliacao>(
     `/avaliacoes/${id}`, { method: 'PUT', body: JSON.stringify(dados) }),
-  revisar: (c: Credenciais, id: string) => requisitarDemo<Avaliacao>(c, `/avaliacoes/${id}/revisar`, { method: 'POST' }),
+  revisar: (id: string) => requisitar<Avaliacao>(`/avaliacoes/${id}/revisar`, { method: 'POST' }),
 }

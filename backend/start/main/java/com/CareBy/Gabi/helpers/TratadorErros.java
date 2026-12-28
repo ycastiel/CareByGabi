@@ -10,9 +10,22 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class TratadorErros {
+    // Mantenha o status da autenticação sem um segundo despacho para /error.
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErroApi> status(ResponseStatusException ex) {
+        String mensagem = switch (ex.getStatusCode().value()) {
+            case 401 -> "Credenciais inválidas ou sessão encerrada.";
+            case 429 -> "Muitas tentativas. Tente novamente em 15 minutos.";
+            case 400 -> "Verifique os dados informados.";
+            default -> "Não foi possível concluir a operação.";
+        };
+        return ResponseEntity.status(ex.getStatusCode()).body(ErroApi.de(mensagem, Map.of()));
+    }
+
     @ExceptionHandler(ExcecaoNegocio.class)
     public ResponseEntity<ErroApi> negocio(ExcecaoNegocio ex) {
         return ResponseEntity.status(ex.getStatus()).body(ErroApi.de(ex.getMessage(), Map.of()));

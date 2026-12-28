@@ -18,3 +18,11 @@ server:
         http-only: true
         same-site: lax
         secure: true
+management:
+  endpoint:
+    health:
+      show-details: never
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { CampoIcone } from '../../javascript/componentes/CampoIcone'
 import { Icone } from '../../javascript/componentes/Icone'
-import type { Credenciais, Paciente } from '../../javascript/paginas/pacientes/Modelos'
+import type { Paciente } from '../../javascript/paginas/pacientes/Modelos'
 import { avaliacoesApi } from '../../javascript/paginas/avaliacoes/ApiAvaliacoes'
-import type { Avaliacao, AvaliacaoFormulario, TipoAvaliacao, CriterioAvaliacao } from '../../javascript/paginas/avaliacoes/Tipos'
-import '../../css/paginas/avaliacoes/avaliacoes.css'
+import type { Avaliacao, AvaliacaoFormulario, TipoAvaliacao, CriterioAvaliacao } from '../../javascript/paginas/avaliacoes/Modelos'
+import '../../css/componentes/Modulos.css'
 
 const rotulos: Record<TipoAvaliacao, string> = {
   ENTREVISTA_SELECAO: 'Entrevista de seleção', ATENDIMENTO_CLINICO: 'Atendimento clínico',
@@ -19,7 +19,7 @@ function vazio(pacienteId = ''): AvaliacaoFormulario {
 function criterioVazio(): CriterioAvaliacao {
   return { modulo: '', criterio: '', nivel: 3, evidencia: null }
 }
-export function AvaliacoesPagina({ credenciais, pacientes }: { credenciais: Credenciais; pacientes: Paciente[] }) {
+export function AvaliacoesPagina({ pacientes }: { pacientes: Paciente[] }) {
   const [avaliacoes, setAvaliacoes] = useState<Avaliacao[]>([])
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
@@ -31,10 +31,10 @@ export function AvaliacoesPagina({ credenciais, pacientes }: { credenciais: Cred
 
   useEffect(() => {
     let ativo = true
-    void avaliacoesApi.listar(credenciais).then(lista => { if (ativo) setAvaliacoes(lista) })
+    void avaliacoesApi.listar().then(lista => { if (ativo) setAvaliacoes(lista) })
       .catch(e => { if (ativo) setErro(e instanceof Error ? e.message : 'Erro ao carregar avaliações.') })
     return () => { ativo = false }
-  }, [credenciais])
+  }, [])
 
   const elegiveis = pacientes.filter(p => p.vinculo !== 'RESPONSAVEL')
   const filtradas = useMemo(() => avaliacoes.filter(a =>
@@ -52,7 +52,7 @@ export function AvaliacoesPagina({ credenciais, pacientes }: { credenciais: Cred
     setOcupado(true); setErro(''); setAviso('')
     try {
       await acao()
-      setAvaliacoes(await avaliacoesApi.listar(credenciais))
+      setAvaliacoes(await avaliacoesApi.listar())
       setEditando(undefined)
       setAviso(mensagem)
     } catch (e) { setErro(e instanceof Error ? e.message : 'Não foi possível salvar a avaliação.') }
@@ -62,12 +62,12 @@ export function AvaliacoesPagina({ credenciais, pacientes }: { credenciais: Cred
     e.preventDefault()
     if (!form.pacienteId) { setErro('Cadastre ou selecione um paciente fictício.'); return }
     await executar(() => editando
-      ? avaliacoesApi.editar(credenciais, editando, form) : avaliacoesApi.criar(credenciais, form),
+      ? avaliacoesApi.editar(editando, form) : avaliacoesApi.criar(form),
     editando ? 'Rascunho atualizado no PostgreSQL.' : 'Avaliação demonstrativa cadastrada.')
   }
   async function revisar(a: Avaliacao) {
     if (!window.confirm('Marcar esta avaliação como revisada? Ela não poderá mais ser editada.')) return
-    await executar(() => avaliacoesApi.revisar(credenciais, a.id), 'Avaliação revisada e bloqueada para edição.')
+    await executar(() => avaliacoesApi.revisar(a.id), 'Avaliação revisada e bloqueada para edição.')
   }
   function atualizarCriterio(i: number, alteracao: Partial<CriterioAvaliacao>) {
     setForm(f => ({ ...f, criterios: f.criterios.map((c, idx) => idx === i ? { ...c, ...alteracao } : c) }))

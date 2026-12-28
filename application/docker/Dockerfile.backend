@@ -1,16 +1,9 @@
-# Exemplo opcional para plataformas que compilam Docker a partir da RAIZ do repositório.
-# Atenção: depende da organização do pom.xml real; validar build antes de publicar.
-FROM eclipse-temurin:21-jdk AS build
-WORKDIR /workspace
-COPY backend/ backend/
-COPY application/backend/start/java/ application/backend/start/java/
-RUN chmod +x backend/mvnw && cd backend && ./mvnw -B -ntp clean verify
-
-FROM eclipse-temurin:21-jre
+# Contexto exclusivo de execução montado pelo Publicar.ps1 (app.jar já compilado).
+FROM eclipse-temurin:21-jre-jammy
 WORKDIR /app
-RUN useradd -m -u 10001 carebygabi
-COPY --from=build /workspace/application/backend/artefatos/*.jar /app/app.jar
-USER carebygabi
-EXPOSE 8080
-ENV SPRING_PROFILES_ACTIVE=prod
+RUN groupadd -g 10001 care && useradd -u 10001 -g care -M care \
+    && install -d -m 0700 -o care -g care /dados/anexos \
+    && install -d -m 0755 /run/care
+COPY app.jar /app/app.jar
+USER 10001:10001
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

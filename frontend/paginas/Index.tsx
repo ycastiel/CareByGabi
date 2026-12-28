@@ -1,11 +1,17 @@
-import type { DadosClinica, Tela } from '../javascript/paginas/pacientes/Modelos'
+import { useEffect, useState } from 'react'
+import type { DadosClinica, Tela } from '../javascript/paginas/compartilhado/Clinica'
 import { Icone } from '../javascript/componentes/Icone'
 import { AeroAtmosfera } from '../javascript/componentes/temas/AeroAtmosfera'
 import { dataHoraBR, horaBR, moeda, rotuloSituacao } from '../javascript/helpers/Formatacao'
 
 export function InicioPagina({ dados, mudarTela }: { dados: DadosClinica; mudarTela: (t: Tela) => void }) {
-  const hoje = new Date().toDateString()
-  const futuros = dados.agendamentos.filter(a => new Date(a.inicioEm) >= new Date() &&
+  const [agora, setAgora] = useState(() => new Date())
+  useEffect(() => {
+    const relogio = window.setInterval(() => setAgora(new Date()), 30_000)
+    return () => window.clearInterval(relogio)
+  }, [])
+  const hoje = agora.toDateString()
+  const futuros = dados.agendamentos.filter(a => new Date(a.inicioEm) >= agora &&
     a.situacao !== 'CANCELADO' && a.situacao !== 'NAO_COMPARECEU')
   const hojeAgendados = dados.agendamentos.filter(a => new Date(a.inicioEm).toDateString() === hoje && a.situacao !== 'CANCELADO')
   const proximos = [...futuros].sort((a, b) => a.inicioEm.localeCompare(b.inicioEm)).slice(0, 5)
@@ -37,7 +43,7 @@ export function InicioPagina({ dados, mudarTela }: { dados: DadosClinica; mudarT
           <button onClick={() => mudarTela('agenda')}><span className="atalho-icone"><Icone nome="agenda" /></span><span><strong>Agenda</strong><small>Consultas e horários</small></span><Icone nome="seta" tamanho={16}/></button>
           <button onClick={() => mudarTela('servicos')}><span className="atalho-icone"><Icone nome="servicos" /></span><span><strong>Serviços</strong><small>Duração e valores</small></span><Icone nome="seta" tamanho={16}/></button>
         </div>
-        <div className="nota-seguranca"><Icone nome="escudo" tamanho={19}/><p><b>Dados demonstrativos somente</b><span>O MVP tem persistência local, mas ainda não está homologado para dados clínicos reais.</span></p></div>
+        <div className="nota-seguranca"><Icone nome="escudo" tamanho={19}/><p><b>Dados demonstrativos somente</b><span>Os dados são persistentes. Use apenas pacientes e anexos fictícios.</span></p></div>
       </section>
     </div>
   </>

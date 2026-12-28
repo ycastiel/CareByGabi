@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { CampoIcone } from '../../javascript/componentes/CampoIcone'
 import { Icone } from '../../javascript/componentes/Icone'
-import type { Credenciais, Paciente, Servico } from '../../javascript/paginas/pacientes/Modelos'
+import type { Paciente } from '../../javascript/paginas/pacientes/Modelos'
+import type { Servico } from '../../javascript/paginas/servicos/Modelos'
 import { financeiroApi } from '../../javascript/paginas/financeiro/ApiFinanceiro'
 import type { Cobranca, CobrancaFormulario, Pagamento, PagamentoFormulario, MetodoPagamento,
-  SituacaoCobranca } from '../../javascript/paginas/financeiro/Tipos'
-import { centavos, decimal, moedaCentavos, moedaDecimal } from '../../javascript/paginas/financeiro/Tipos'
-import '../../css/paginas/avaliacoes/avaliacoes.css'
-import '../../css/paginas/financeiro/financeiro.css'
+  SituacaoCobranca } from '../../javascript/paginas/financeiro/Modelos'
+import { centavos, decimal, moedaCentavos, moedaDecimal } from '../../javascript/paginas/financeiro/Valores'
+import '../../css/componentes/Modulos.css'
+import '../../css/paginas/financeiro/PainelFinanceiro.css'
 
 const rotulos: Record<SituacaoCobranca, string> = {
   PENDENTE: 'Pendente', PARCIAL: 'Parcialmente paga', PAGA: 'Quitada', CANCELADA: 'Cancelada',
@@ -30,8 +31,8 @@ const pagamentoVazio = (saldo = ''): PagamentoFormulario => ({
   valor: saldo.replace('.', ','), metodo: 'PIX', referencia: null, observacaoAdministrativa: null,
 })
 
-export function FinanceiroPagina({ credenciais, pacientes, servicos }: {
-  credenciais: Credenciais; pacientes: Paciente[]; servicos: Servico[]
+export function FinanceiroPagina({ pacientes, servicos }: {
+  pacientes: Paciente[]; servicos: Servico[]
 }) {
   const [cobrancas, setCobrancas] = useState<Cobranca[]>([])
   const [pagamentos, setPagamentos] = useState<Pagamento[]>([])
@@ -50,7 +51,7 @@ export function FinanceiroPagina({ credenciais, pacientes, servicos }: {
 
   async function carregar() {
     try {
-      const lista = await financeiroApi.listarCobrancas(credenciais)
+      const lista = await financeiroApi.listarCobrancas()
       setCobrancas(lista)
       setErro('')
     } catch (ex) { setErro(erroLegivel(ex)); throw ex }
@@ -59,12 +60,12 @@ export function FinanceiroPagina({ credenciais, pacientes, servicos }: {
 
   useEffect(() => {
     let ativo = true
-    void financeiroApi.listarCobrancas(credenciais)
+    void financeiroApi.listarCobrancas()
       .then(lista => { if (ativo) setCobrancas(lista) })
       .catch(ex => { if (ativo) setErro(erroLegivel(ex)) })
       .finally(() => { if (ativo) setCarregando(false) })
     return () => { ativo = false }
-  }, [credenciais])
+  }, [])
 
   const hoje = hojeLocal()
   const elegiveis = pacientes.filter(p => p.vinculo !== 'RESPONSAVEL')
@@ -108,8 +109,8 @@ export function FinanceiroPagina({ credenciais, pacientes, servicos }: {
     setOcupado(true); setErro(''); setAviso('')
     try {
       const payload = { ...form, valor }
-      if (editando) await financeiroApi.editarCobranca(credenciais, editando, payload)
-      else await financeiroApi.criarCobranca(credenciais, payload)
+      if (editando) await financeiroApi.editarCobranca(editando, payload)
+      else await financeiroApi.criarCobranca(payload)
       await carregar()
       setEditando(undefined)
       setAviso(editando ? 'Cobrança atualizada.' : 'Cobrança cadastrada no PostgreSQL.')
@@ -120,7 +121,7 @@ export function FinanceiroPagina({ credenciais, pacientes, servicos }: {
     if (!window.confirm(`Cancelar a cobrança “${c.descricao}” de ${c.pacienteNome}? Esta operação não apaga o registro.`)) return
     setOcupado(true); setErro(''); setAviso('')
     try {
-      await financeiroApi.cancelarCobranca(credenciais, c.id)
+      await financeiroApi.cancelarCobranca(c.id)
       await carregar()
       setAviso('Cobrança cancelada e preservada no histórico.')
     } catch (ex) { setErro(erroLegivel(ex)) }
@@ -131,7 +132,7 @@ export function FinanceiroPagina({ credenciais, pacientes, servicos }: {
     setPagamentos([])
     setFormPagamento(pagamentoVazio(c.saldoAberto))
     setErro(''); setCarregandoPagamentos(true)
-    try { setPagamentos(await financeiroApi.listarPagamentos(credenciais, c.id)) }
+    try { setPagamentos(await financeiroApi.listarPagamentos(c.id)) }
     catch (ex) { setErro(erroLegivel(ex)) }
     finally { setCarregandoPagamentos(false) }
   }
@@ -146,9 +147,9 @@ export function FinanceiroPagina({ credenciais, pacientes, servicos }: {
     if (!window.confirm(`Confirmar o recebimento de ${moedaDecimal(valor)}? O MVP não permite excluir pagamentos.`)) return
     setOcupado(true); setErro(''); setAviso('')
     try {
-      await financeiroApi.pagar(credenciais, selecionada.id, { ...formPagamento, valor })
+      await financeiroApi.pagar(selecionada.id, { ...formPagamento, valor })
       const [lista, historico] = await Promise.all([
-        financeiroApi.listarCobrancas(credenciais), financeiroApi.listarPagamentos(credenciais, selecionada.id),
+        financeiroApi.listarCobrancas(), financeiroApi.listarPagamentos(selecionada.id),
       ])
       setCobrancas(lista); setPagamentos(historico)
       setFormPagamento(pagamentoVazio())
@@ -163,7 +164,7 @@ export function FinanceiroPagina({ credenciais, pacientes, servicos }: {
       <button className="botao primario" disabled={ocupado || elegiveis.length === 0} onClick={() => abrirCobranca()}>
         <Icone nome="adicionar" tamanho={18}/> Nova cobrança</button></div>
     <div className="modulo-aviso" role="note"><Icone nome="escudo" tamanho={19}/>
-      <span>Demonstração local: somente dados fictícios. Recebimento manual, sem integração bancária,
+      <span>Ambiente de testes. somente dados fictícios. Recebimento manual, sem integração bancária,
         nota fiscal, conciliação ou estorno automático. Não é comprovante de pagamento.</span></div>
     {erro && <div className="aviso erro" role="alert">{erro}</div>}
     {aviso && <div className="aviso sucesso" role="status">{aviso}</div>}
