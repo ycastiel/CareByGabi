@@ -1,0 +1,14 @@
+spring:
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
+  security:
+    user:
+      name: ${CAREBYGABI_DEMO_USER}
+      password: ${CAREBYGABI_DEMO_PASSWORD}
+  jpa:
+    open-in-view: false
+
+server:
+  address: 127.0.0.1

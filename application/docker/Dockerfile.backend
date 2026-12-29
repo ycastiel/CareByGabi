@@ -1,0 +1,9 @@
+# Contexto exclusivo de execução montado pelo Publicar.ps1 (app.jar já compilado).
+FROM eclipse-temurin:21-jre-jammy
+WORKDIR /app
+RUN groupadd -g 10001 care && useradd -u 10001 -g care -M care \
+    && install -d -m 0700 -o care -g care /dados/anexos \
+    && install -d -m 0755 /run/care
+COPY app.jar /app/app.jar
+USER 10001:10001
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
