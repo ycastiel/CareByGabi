@@ -1,0 +1,24 @@
+{
+	admin off
+	persist_config off
+	auto_https disable_redirects
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$CARE_HOST}:8443 {
+	tls {
+		dns duckdns {env.DUCKDNS_API_TOKEN}
+		resolvers 1.1.1.1 8.8.8.8
+		propagation_timeout 5m
+	}
+	basic_auth bcrypt CareByGabi {
+		revisao {$HASH_REVISAO}
+	}
+	reverse_proxy web:8080 {
+		header_up -Authorization
+		header_up -Proxy-Authorization
+	}
+}

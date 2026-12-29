@@ -22,10 +22,10 @@
 			header_up -X-Forwarded-*
 			header_up -CF-Access-*
 			header_up -Authorization
-			header_up Host {$CARE_HOST}
-			header_up X-Forwarded-Host {$CARE_HOST}
+			header_up Host {$CARE_HOST}:{$CARE_PORT}
+			header_up X-Forwarded-Host {$CARE_HOST}:{$CARE_PORT}
 			header_up X-Forwarded-Proto https
-			header_up X-Forwarded-Port 443
+			header_up X-Forwarded-Port {$CARE_PORT}
 			header_down Cache-Control "private, no-store"
 		}
 	}

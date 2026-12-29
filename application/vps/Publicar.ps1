@@ -84,7 +84,7 @@ function Preparar-Artefatos([string]$Temp,[string]$Saida) {
         Copy-Item -LiteralPath $jars[0].FullName -Destination (Join-Path $Saida 'api/app.jar')
         Copy-Item 'application/docker/Dockerfile.backend' -Destination (Join-Path $Saida 'api')
         Copy-Item 'application/frontend/artefatos' -Destination (Join-Path $Saida 'site') -Recurse
-        foreach ($arq in @('Compose.yaml','Caddyfile','Tunel.yaml','Operar.sh')) {
+        foreach ($arq in @('Compose.yaml','Caddyfile','Tunel.yaml','DuckDNS.yaml','Entrada.Caddyfile','Dockerfile.DuckDNS','Operar.sh')) {
             Copy-Item "application/vps/$arq" -Destination $Saida
         }
         $migrations = @(Get-ChildItem 'backend/start/main/resources/database/flyway/migration' -File -Recurse -Filter '*.sql' | Sort-Object FullName)
@@ -111,9 +111,9 @@ function Preparar-Artefatos([string]$Temp,[string]$Saida) {
     }
 }
 if ($Acao -eq 'Plano') {
-    Write-Host 'Plano local. Nenhuma conexao iniciada. Leia docs/Homologacao.md.'
+    Write-Host 'Plano local. Nenhuma conexao iniciada. Leia docs/DuckDNS.md.'
     Write-Host 'Compilar -> Conferir -> Publicar -> Validar -> Abrir -> login -> Concluir -> Abrir.'
-    Write-Host 'Fechar interrompe o tunel. Parar desliga apenas carebygabi-teste. Producao fora deste script.'
+    Write-Host 'Fechar fecha a entrada. Parar desliga apenas carebygabi-teste. Producao fora deste script.'
     return
 }
 if ($Acao -notin @('Compilar','Plano')) {
@@ -122,9 +122,7 @@ if ($Acao -notin @('Compilar','Plano')) {
 }
 if ($Acao -eq 'Conferir') {
     Etapa-Care 'Consulta de recursos e projetos. Nenhum deploy'
-
     Executar-SshCare 'set -e; nproc; free -h; df -h / /var/lib/docker; sudo docker compose version; sudo docker compose ls -a; sudo docker ps; sudo docker stats --no-stream'
-
     return
 }
 if ($Acao -in @('Compilar','Publicar')) {
