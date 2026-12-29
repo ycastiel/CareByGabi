@@ -1,0 +1,39 @@
+services:
+  entrada-https:
+    image: carebygabi-prod-https:${VERSAO:?}
+    build:
+      context: ./borda
+      dockerfile: Dockerfile.DuckDNS
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "${CARE_IPV4:?}:9443:9443/tcp"
+    environment:
+      CARE_HOST: "${CARE_HOST:?}"
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        DUCKDNS_API_TOKEN=$$(cat /credencial/token)
+        test -n "$$DUCKDNS_API_TOKEN" || exit 1
+        export DUCKDNS_API_TOKEN
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    volumes:
+      - ./Entrada.Caddyfile:/etc/caddy/Caddyfile:ro
+      - "${PRIVADO:?}/duck/token:/credencial/token:ro"
+      - certificados:/data
+    networks: [entrada, saida-https]
+    restart: unless-stopped
+    mem_limit: 192m
+    cpus: 0.60
+    read_only: true
+    tmpfs: ["/config", "/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }
+volumes:
+  certificados: {}
+networks:
+  saida-https: {}
