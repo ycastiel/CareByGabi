@@ -1,10 +1,12 @@
+import { Sessoes } from './Sessoes'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Tela } from '../paginas/compartilhado/Clinica'
 import { Icone } from './Icone'
 import { LogoGabriela } from './imagens/LogoGabriela'
 
-const ambiente = import.meta.env.VITE_AMBIENTE === 'homologacao' ? 'Homologação' : 'Demonstração'
+const producao = import.meta.env.VITE_AMBIENTE === 'producao'
+const ambiente = producao ? 'Produção' : import.meta.env.VITE_AMBIENTE === 'homologacao' ? 'Homologação' : 'Demonstração'
 type IconeNome = Parameters<typeof Icone>[0]['nome']
 const navegacao: { tela?: Tela; nome: string; icone: IconeNome }[] = [
   { tela: 'inicio', nome: 'Visão geral', icone: 'inicio' },
@@ -22,6 +24,7 @@ export function Estrutura({ tela, mudarTela, sair, aoAtualizar, usuario, childre
   tela: Tela; mudarTela: (tela: Tela) => void; sair: () => void
   aoAtualizar: () => void; usuario: string; children: ReactNode
 }) {
+  const [acessos, abrirAcessos] = useState(false)
   const [menuAberto, setMenuAberto] = useState(false)
   const titulos: Record<Tela, string> = {
     inicio: 'Visão geral', pacientes: 'Pacientes', agenda: 'Agenda clínica',
@@ -43,9 +46,13 @@ export function Estrutura({ tela, mudarTela, sair, aoAtualizar, usuario, childre
           <Icone nome={item.icone} tamanho={19} /><span>{item.nome}</span>
           {!item.tela && <span className="em-breve">em breve</span>}
         </button>)}
+        <button type="button" className="item-navegacao" onClick={() => { setMenuAberto(false); abrirAcessos(true) }}>
+          <Icone nome="escudo" tamanho={19} /><span>Sessões ativas</span>
+        </button>
       </nav>
       <div className="sidebar-rodape"><div className="rodape-icon"><Icone nome="escudo" /></div>
-        <p><b>Ambiente de testes</b><span>Dados persistentes. Use apenas registros fictícios.</span></p>
+        {producao ? <p><b>Acesso profissional</b><span>Encerre a sessão ao terminar.</span></p>
+          : <p><b>Ambiente de testes</b><span>Dados persistentes. Use apenas registros fictícios.</span></p>}
       </div>
     </aside>
     {menuAberto && <button type="button" className="menu-sombra" aria-label="Fechar navegação" onClick={() => setMenuAberto(false)} />}
@@ -61,5 +68,6 @@ export function Estrutura({ tela, mudarTela, sair, aoAtualizar, usuario, childre
       </header>
       <main className="conteudo-principal">{import.meta.env.VITE_AMBIENTE === 'homologacao' && <p className="aviso" role="note">Homologação · Use somente dados fictícios.</p>}{children}</main>
     </section>
+    {acessos && <Sessoes fechar={() => abrirAcessos(false)} />}
   </div>
 }

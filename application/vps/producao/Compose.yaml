@@ -1,0 +1,103 @@
+# Uso pelo Producao.ps1. Contexto da versão contém apenas api/app.jar e o Dockerfile.
+x-padrao: &padrao
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "5m"
+      max-file: "3"
+
+services:
+  banco:
+    <<: *padrao
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: carebygabi
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - "${PRIVADO:?}/admin:/run/secrets/admin:ro"
+    networks: [dados]
+    mem_limit: 640m
+    cpus: 0.80
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, carebygabi]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  backend:
+    <<: *padrao
+    image: "${COMPOSE_PROJECT_NAME:?}-api:${VERSAO:?}"
+    build:
+      context: ./api
+      dockerfile: Dockerfile.backend
+    depends_on:
+      banco:
+        condition: service_healthy
+    environment:
+      SERVER_SERVLET_SESSION_COOKIE_NAME: "__Host-CareProducao"
+      SERVER_SERVLET_SESSION_COOKIE_PATH: "/"
+      SERVER_TOMCAT_MAX_HTTP_FORM_POST_SIZE: "9MB"
+      SERVER_ERROR_INCLUDE_MESSAGE: never
+      SERVER_ERROR_INCLUDE_STACKTRACE: never
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://banco:5432/carebygabi
+      SPRING_DATASOURCE_USERNAME: care
+      SPRING_CONFIG_IMPORT: "configtree:/run/care/"
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
+      CAREBYGABI_ALLOWED_ORIGINS: "${CARE_ORIGEM:?}"
+      CAREBYGABI_STORAGE_DIR: /dados/anexos
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
+    volumes:
+      - anexos:/dados/anexos
+      - "${PRIVADO:?}/api:/run/care:ro"
+    networks: [dados, aplicacao]
+    mem_limit: 1024m
+    cpus: 1.25
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=96m,mode=1777"]
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8080
+          printf 'GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          head -n 1 <&3 | grep -q ' 200 '
+      start_period: 45s
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  web:
+    <<: *padrao
+    image: caddy:2.11.9-alpine
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      CARE_PORT: "${CARE_PORT:?}"
+      CARE_HOST: "${CARE_HOST:?}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site:/srv/site:ro
+    tmpfs: ["/config", "/data"]
+    networks: [aplicacao, entrada]
+    mem_limit: 128m
+    cpus: 0.30
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: [CMD-SHELL, "wget -q -O - http://127.0.0.1:8080/ | grep -q 'id=\"root\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+networks:
+  dados: { internal: true }
+  aplicacao: { internal: true }
+  entrada: { internal: true }
+volumes:
+  postgres: {}
+  anexos: {}

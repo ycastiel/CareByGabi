@@ -1,0 +1,38 @@
+{
+	admin off
+	persist_config off
+	auto_https disable_redirects
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+	servers {
+		protocols h1 h2
+	}
+}
+
+https://{$CARE_HOST}:9443 {
+	tls {
+		dns duckdns {env.DUCKDNS_API_TOKEN}
+		resolvers 1.1.1.1 8.8.8.8
+		propagation_timeout 5m
+	}
+    request_body {
+        max_size 10MB
+    }
+    @autenticacao path /api/auth/*
+    request_body @autenticacao {
+        max_size 16KB
+    }
+    header {
+        -Server
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        Strict-Transport-Security "max-age=86400"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'"
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    reverse_proxy web:8080 {
+        header_up -Authorization
+        header_up -Proxy-Authorization
+        header_up X-Care-Cliente {remote_host}
+    }
+}
