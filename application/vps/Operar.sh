@@ -44,18 +44,23 @@ selecionar() {
   export VERSAO=$id PRIVADO=$privado
   export CARE_HOST
   CARE_HOST=$(cat "$privado/host")
+  export CARE_PORT=443 CARE_ORIGEM="https://$CARE_HOST"
+  if duck; then CARE_PORT=8443; CARE_ORIGEM="https://$CARE_HOST:8443"; fi
   dir=$raiz/versoes/$id
 }
 compor() {
   local arquivos=(-f "$dir/Compose.yaml")
-  if [[ -s $privado/tunel ]]; then arquivos+=(-f "$dir/Tunel.yaml"); fi
+  if duck; then
+    [[ -f $dir/DuckDNS.yaml ]] || falhar 'Versão sem suporte ao DuckDNS.'
+    arquivos+=(-f "$dir/DuckDNS.yaml")
+  elif [[ -s $privado/tunel ]]; then arquivos+=(-f "$dir/Tunel.yaml"); fi
   docker compose --env-file /dev/null -p "$projeto" "${arquivos[@]}" "$@"
 }
 salvar() { printf '%s\n' "$2" > "$1.tmp"; mv -f "$1.tmp" "$1"; }
 ler_host() {
   local h
-  read -r -p 'Hostname de teste (sem https, Enter para teste.example.invalid): ' h
-  h=${h:-teste.example.invalid}
+  read -r -p 'Hostname de teste (Enter para carebygabi.duckdns.org): ' h
+  h=${h:-carebygabi.duckdns.org}
   [[ ${#h} -le 253 && $h =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || falhar "Hostname inválido."
   salvar "$privado/host" "$h"
 }
@@ -111,8 +116,74 @@ validar() {
   compor ps
   echo "Verificações internas concluídas. Teste o acesso HTTPS separadamente."
 }
+duck() { [[ $CARE_HOST == carebygabi.duckdns.org ]]; }
+preparar_entrada() {
+  local troca token chave repetir hash pasta=$privado/duck
+  if [[ -s $pasta/hash && -s $pasta/token ]]; then
+    read -r -p 'Enter mantém os segredos da entrada. TROCAR redefine ambos: ' troca
+    [[ -n $troca ]] || return 0
+    [[ $troca == TROCAR ]] || falhar 'Cancelado.'
+  fi
+  token=$(segredo 'Token DuckDNS (oculto, sem espaços): ')
+  [[ $token =~ ^[a-zA-Z0-9_-]{20,128}$ ]] || falhar 'Formato do token inválido.'
+  chave=$(segredo 'Senha externa de revisao, diferente da aplicação, 20 a 64 letras e números (oculta): ')
+  repetir=$(segredo 'Repita a senha externa: ')
+  [[ $chave =~ ^[a-zA-Z0-9]{20,64}$ && $chave == "$repetir" ]] || falhar 'Confira tamanho, caracteres e confirmação.'
+  if [[ -s $privado/api/CAREBYGABI_BOOTSTRAP_PASSWORD ]]; then
+    [[ $chave != "$(cat "$privado/api/CAREBYGABI_BOOTSTRAP_PASSWORD")" ]] || falhar 'Escolha outra senha.'
+  fi
+  hash=$(printf '%s\n' "$chave" | docker run --rm --network none -i --entrypoint caddy carebygabi-teste-https:2.11.9-duck0.5.0 hash-password)
+  unset chave repetir
+  [[ $hash =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]] || falhar 'Hash inválido.'
+  install -d -m 700 "$pasta"
+  salvar "$pasta/token" "$token"
+  salvar "$pasta/hash" "$hash"
+  unset token hash
+}
+checar_entrada() {
+  local rota codigo
+  for rota in / /api/auth/csrf /api/pacientes; do
+    codigo=$(curl --noproxy '*' --silent --max-time 6 --resolve "$CARE_HOST:8443:154.64.32.250" -o /dev/null -w '%{http_code}' "https://$CARE_HOST:8443$rota") || return 1
+    [[ $codigo == 401 ]] || return 2
+  done
+}
+abrir_duck() {
+  local confirmado resultado ips
+  validar
+  ips=$(getent ahostsv4 "$CARE_HOST" | awk '{print $1}' | sort -u)
+  [[ $ips == 154.64.32.250 ]] || falhar 'Confira o IPv4 no DuckDNS e aguarde o DNS.'
+  echo "Somente dados fictícios. Abrir publica HTTPS em $CARE_HOST:8443 com usuário revisao."
+  read -r -p 'Digite o hostname sem porta para confirmar: ' confirmado
+  [[ $confirmado == "$CARE_HOST" ]] || falhar 'Cancelado.'
+  fechar
+  compor build entrada-https
+  preparar_entrada
+  # shellcheck disable=SC2016
+  compor run --rm -T --no-deps --entrypoint sh entrada-https -ec '
+    DUCKDNS_API_TOKEN=$(cat /credencial/token)
+    HASH_REVISAO=$(cat /credencial/hash)
+    export DUCKDNS_API_TOKEN HASH_REVISAO
+    caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  '
+  etapa 'Aguardando emissão HTTPS e verificando bloqueio anônimo na página e API'
+  trap 'fechar || true' EXIT
+  compor up -d --no-deps --no-build --force-recreate entrada-https
+  for _ in {1..100}; do
+    if checar_entrada; then
+      trap - EXIT
+      echo "TLS válido localmente e três respostas 401. Teste de outra rede https://$CARE_HOST:8443/"
+      return 0
+    else
+      resultado=$?
+      [[ $resultado == 1 ]] || falhar 'Resposta inesperada sem credenciais. Fechando entrada.'
+    fi
+    sleep 4
+  done
+  falhar 'HTTPS não confirmado. Confira DNS, token e saída para DNS e ACME antes de repetir.'
+}
 fechar() {
-  if [[ -s $privado/tunel ]]; then compor stop tunel; fi
+  if duck; then compor stop entrada-https
+  elif [[ -s $privado/tunel ]]; then compor stop tunel; fi
 }
 subir() {
   compor config --quiet
@@ -149,7 +220,10 @@ case "$acao" in
     (cd "$origem" && sha256sum --check --quiet SHA256SUMS)
     etapa 'Recebendo somente artefatos, manifesto e configuração do CareByGabi'
     mkdir "$destino"
-    cp -R "$origem"/{site,api,Compose.yaml,Tunel.yaml,Caddyfile,Operar.sh,Esquema.txt} "$destino/"
+    cp -R "$origem"/{site,api,Compose.yaml,Tunel.yaml,DuckDNS.yaml,Entrada.Caddyfile,Caddyfile,Operar.sh,Esquema.txt} "$destino/"
+    mkdir "$destino/borda"
+    cp "$origem/Dockerfile.DuckDNS" "$destino/borda/"
+    chmod 644 "$destino/Entrada.Caddyfile"
     chmod -R a+rX "$destino/site"
     chmod 644 "$destino/Caddyfile" "$destino/api/app.jar"
     if [[ ! -s $privado/host ]]; then ler_host; fi
@@ -179,7 +253,7 @@ case "$acao" in
     install -m 700 "$destino/Operar.sh" "$raiz/Operar.sh"
     salvar "$raiz/atual" "$nova"
     subir
-    echo 'Revisão interna pronta. O túnel permanece parado até Abrir.'
+    echo 'Revisão interna pronta. A entrada permanece parada até Abrir.'
     ;;
   Validar) validar ;;
   Parar) fechar; compor stop web backend banco ;;
@@ -192,6 +266,7 @@ case "$acao" in
     subir
     ;;
   Abrir)
+    if duck; then abrir_duck; exit 0; fi
     [[ $CARE_HOST != *.invalid ]] || falhar 'Defina um hostname real com Host.'
     validar
     echo "Confirme o Access para https://$CARE_HOST inteiro, incluindo /api, com lista de e-mails e Protect with Access."
@@ -242,6 +317,7 @@ case "$acao" in
     atual=$VERSAO
     pasta=$dir
     selecionar "$volta"
+    if duck && [[ ! -f $dir/DuckDNS.yaml ]]; then falhar 'Versão anterior sem DuckDNS.'; fi
     cmp -s "$dir/Esquema.txt" "$pasta/Esquema.txt" || falhar 'Migrations diferentes. Ensaie restauração isolada do banco e anexos.'
     docker image inspect "$projeto-api:$volta" >/dev/null
     selecionar "$atual"

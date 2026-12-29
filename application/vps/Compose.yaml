@@ -41,7 +41,7 @@ services:
       SPRING_DATASOURCE_USERNAME: care
       SPRING_CONFIG_IMPORT: "configtree:/run/care/"
       SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: "5"
-      CAREBYGABI_ALLOWED_ORIGINS: "https://${CARE_HOST:?}"
+      CAREBYGABI_ALLOWED_ORIGINS: "${CARE_ORIGEM:?}"
       CAREBYGABI_STORAGE_DIR: /dados/anexos
       JAVA_TOOL_OPTIONS: "-Xms128m -Xmx512m -XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError"
     volumes:
@@ -74,6 +74,7 @@ services:
       backend:
         condition: service_healthy
     environment:
+      CARE_PORT: "${CARE_PORT:?}"
       CARE_HOST: "${CARE_HOST:?}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
