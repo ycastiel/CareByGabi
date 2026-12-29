@@ -15,7 +15,17 @@ conferir() {
   local hash
   hash=$(sha256sum "$1")
   hash=${hash%% *}
-  [[ $hash == "$2" || $hash == "${3:-}" ]] || { echo "Versão divergente em $1. Reparo interrompido."; exit 1; }
+  if [[ $hash == "$2" || $hash == "${3:-}" ]]; then return 0; fi
+  # Somente o Dockerfile instalado pode ter saído de git archive com CRLF.
+  if [[ $1 == "$dir/borda/Dockerfile.DuckDNS" ]]; then
+    case "$hash" in
+      ffa291d65a687916fceed997fdf11e3455f13287a6dc2b457d0696743e3c80d3|3a70ec5afe6dbd497ee534721a2764d8af31ac603e8e1bd5e60fc7bfe50eb594)
+        echo 'Dockerfile conhecido com CRLF. A nova cópia usará LF.'
+        return 0 ;;
+    esac
+  fi
+  echo "Versão divergente em $1. Reparo interrompido. SHA256 encontrado: $hash" >&2
+  exit 1
 }
 install -m 700 "$src/Operar.sh" "$tmp/Operar.sh"
 install -m 600 "$src/Dockerfile.DuckDNS" "$tmp/Dockerfile.DuckDNS"
@@ -40,4 +50,4 @@ if [[ -s $raiz/privado/duck/token && -s $raiz/privado/duck/hash ]]; then
 else
   echo 'Credenciais incompletas. Abrir pedirá os valores.'
 fi
-echo 'Reparo 8.2.1 instalado. Execute Abrir para reconstruir e testar a entrada.'
+echo 'Reparo 8.2.2 instalado. Execute Abrir para reconstruir e testar a entrada.'
