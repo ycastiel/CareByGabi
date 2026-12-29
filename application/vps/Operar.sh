@@ -8,6 +8,8 @@ raiz=/srv/aplicacoes/carebygabi-teste
 privado=$raiz/privado
 projeto=carebygabi-teste
 acao=${1:-}
+modo=${3:-oculto}
+if [[ $modo == visivel ]]; then echo 'ATENCAO: dados digitados aparecem no terminal. Nao compartilhe a transcricao.'; fi
 origem=$(cd "$(dirname "$0")" && pwd -P)
 falhar() { printf 'Falha: %s\n' "$*" >&2; exit 1; }
 etapa() { printf '\n>> %s\n' "$*"; }
@@ -66,9 +68,14 @@ ler_host() {
 }
 segredo() {
   local valor
-  read -rs -p "$1" valor
-  printf '\n' >&2
+  if [[ $modo == visivel ]]; then
+    IFS= read -r -p "[VISIVEL] $1" valor || return 1
+  else
+    IFS= read -rs -p "$1" valor || return 1
+    printf '\n' >&2
+  fi
   [[ -n $valor ]] || falhar 'Valor vazio.'
+  printf 'Recebido (%s caracteres).\n' "${#valor}" >&2
   printf %s "$valor"
 }
 sql() { compor exec -T banco psql -X -v ON_ERROR_STOP=1 -U postgres -d carebygabi -Atq "$@"; }
@@ -90,11 +97,10 @@ banco() {
 bootstrap() {
   [[ -f $privado/concluido ]] && return 0
   local email senha repetir
-  read -r -s -p 'E-mail da conta da revisão (oculto): ' email
-  echo
+  email=$(segredo 'E-mail da conta da revisão: ')
   [[ $email =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$ && ${#email} -le 320 ]] || falhar "E-mail inválido."
-  senha=$(segredo 'Senha exclusiva aleatória (20 a 72 caracteres ASCII, oculta): ')
-  repetir=$(segredo 'Repita a senha (oculta): ')
+  senha=$(segredo 'Senha exclusiva aleatória (20 a 72 caracteres ASCII): ')
+  repetir=$(segredo 'Repita a senha: ')
   # shellcheck disable=SC2016
   [[ $senha == "$repetir" && $senha =~ ^[[:graph:]]{20,72}$ && $senha != *'${'* ]] || falhar "Senhas divergem ou formato inválido."
   printf '%s' 'Profissional de teste' > "$privado/api/CAREBYGABI_BOOTSTRAP_NOME"
@@ -120,13 +126,14 @@ duck() { [[ $CARE_HOST == carebygabi.duckdns.org ]]; }
 preparar_entrada() {
   local troca token chave repetir hash pasta=$privado/duck
   if [[ -s $pasta/hash && -s $pasta/token ]]; then
+    echo 'Token e hash da senha externa presentes. A validade do token depende do DuckDNS.'
     read -r -p 'Enter mantém os segredos da entrada. TROCAR redefine ambos: ' troca
     [[ -n $troca ]] || return 0
     [[ $troca == TROCAR ]] || falhar 'Cancelado.'
   fi
-  token=$(segredo 'Token DuckDNS (oculto, sem espaços): ')
+  token=$(segredo 'Token DuckDNS (sem espaços): ')
   [[ $token =~ ^[a-zA-Z0-9_-]{20,128}$ ]] || falhar 'Formato do token inválido.'
-  chave=$(segredo 'Senha externa de revisao, diferente da aplicação, 20 a 64 letras e números (oculta): ')
+  chave=$(segredo 'Senha externa de revisao, diferente da aplicação, 20 a 64 letras e números: ')
   repetir=$(segredo 'Repita a senha externa: ')
   [[ $chave =~ ^[a-zA-Z0-9]{20,64}$ && $chave == "$repetir" ]] || falhar 'Confira tamanho, caracteres e confirmação.'
   if [[ -s $privado/api/CAREBYGABI_BOOTSTRAP_PASSWORD ]]; then
@@ -157,6 +164,8 @@ abrir_duck() {
   [[ $confirmado == "$CARE_HOST" ]] || falhar 'Cancelado.'
   fechar
   compor build entrada-https
+  etapa 'Conferindo execução do Caddy com as restrições do contêiner, antes de pedir credenciais'
+  compor run --rm -T --no-deps --entrypoint sh entrada-https -ec 'caddy list-modules | grep -Fx dns.providers.duckdns'
   preparar_entrada
   # shellcheck disable=SC2016
   compor run --rm -T --no-deps --entrypoint sh entrada-https -ec '
@@ -281,7 +290,7 @@ case "$acao" in
       fi
     done
     if [[ ! -s $privado/tunel ]]; then
-      token=$(segredo 'Token do túnel exclusivo (oculto): ')
+      token=$(segredo 'Token do túnel exclusivo: ')
       [[ $token =~ ^[A-Za-z0-9=+/_.-]{50,8192}$ ]] || falhar 'Informe somente o token.'
       printf %s "$token" > "$privado/tunel"
       unset token

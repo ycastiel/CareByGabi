@@ -1,11 +1,12 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Plano','Conferir','Compilar','Publicar','Validar','Abrir','Concluir','Fechar','Parar','Iniciar','Reverter','Host')]
+    [ValidateSet('Plano','Conferir','Compilar','Publicar','Validar','Abrir','Concluir','Fechar','Parar','Iniciar','Reverter','Host','RepararEntrada')]
     [string]$Acao = 'Plano',
     [string]$Servidor,
     [string]$Chave = (Join-Path $HOME '.ssh/xdc_vps'),
     [switch]$Verificar,
+    [switch]$MostrarDigitacao,
     [ValidatePattern('^[a-zA-Z_][a-zA-Z0-9_]{0,62}$')]
     [string]$UsuarioLocal = 'postgres'
 )
@@ -120,6 +121,25 @@ if ($Acao -notin @('Compilar','Plano')) {
     if ($Servidor -notmatch '^[a-z_][a-z0-9_-]*@[a-z0-9][a-z0-9.-]*$') { throw 'Informe -Servidor usuario@host.' }
     if (-not (Test-Path -LiteralPath $Chave -PathType Leaf)) { throw 'Chave SSH ausente. Informe -Chave.' }
 }
+$modo = if ($MostrarDigitacao) { 'visivel' } else { 'oculto' }
+if ($Acao -eq 'RepararEntrada') {
+    Confirmar-Care 'RepararEntrada'
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('carefix-' + [guid]::NewGuid().ToString('N'))
+    $pasta = Split-Path $tmp -Leaf
+    try {
+        $null = New-Item -ItemType Directory -Path $tmp
+        foreach ($nome in @('Operar.sh','Dockerfile.DuckDNS','RepararEntrada.sh')) {
+            $conteudo = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $nome)).Replace("`r`n","`n")
+            [IO.File]::WriteAllText((Join-Path $tmp $nome),$conteudo,[Text.UTF8Encoding]::new($false))
+        }
+        & scp -q -r -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i $Chave $tmp "${Servidor}:$pasta"
+        Conferir-Codigo 'SCP'
+        Executar-SshCare "set -e; sudo bash ./$pasta/RepararEntrada.sh; rm -rf -- ./$pasta"
+    } finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+    }
+    return
+}
 if ($Acao -eq 'Conferir') {
     Etapa-Care 'Consulta de recursos e projetos. Nenhum deploy'
     Executar-SshCare 'set -e; nproc; free -h; df -h / /var/lib/docker; sudo docker compose version; sudo docker compose ls -a; sudo docker ps; sudo docker stats --no-stream'
@@ -149,11 +169,11 @@ if ($Acao -in @('Compilar','Publicar')) {
         Etapa-Care 'Transferencia pela chave SSH existente'
         & scp -q -r -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i $Chave $saida "${Servidor}:$pasta"
         Conferir-Codigo 'SCP'
-        Executar-SshCare "set -e; sudo bash ./$pasta/Operar.sh Publicar $id; rm -rf -- ./$pasta"
+        Executar-SshCare "set -e; sudo bash ./$pasta/Operar.sh Publicar $id $modo; rm -rf -- ./$pasta"
     } finally {
         if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force }
     }
     return
 }
 if ($Acao -ne 'Validar') { Confirmar-Care $Acao }
-Executar-SshCare "sudo bash $remoto/Operar.sh $Acao"
+Executar-SshCare "sudo bash $remoto/Operar.sh $Acao - $modo"
