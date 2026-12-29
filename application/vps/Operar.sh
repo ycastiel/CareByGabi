@@ -124,63 +124,103 @@ validar() {
 }
 duck() { [[ $CARE_HOST == carebygabi.duckdns.org ]]; }
 preparar_entrada() {
-  local troca token chave repetir hash pasta=$privado/duck
-  if [[ -s $pasta/hash && -s $pasta/token ]]; then
-    echo 'Token e hash da senha externa presentes. A validade do token depende do DuckDNS.'
-    read -r -p 'Enter mantém os segredos da entrada. TROCAR redefine ambos: ' troca
+  local troca token pasta=$privado/duck
+  if [[ -s $pasta/token ]]; then
+    read -r -p 'Enter conserva o token DuckDNS. TROCAR substitui somente o token: ' troca
     [[ -n $troca ]] || return 0
     [[ $troca == TROCAR ]] || falhar 'Cancelado.'
   fi
   token=$(segredo 'Token DuckDNS (sem espaços): ')
   [[ $token =~ ^[a-zA-Z0-9_-]{20,128}$ ]] || falhar 'Formato do token inválido.'
-  chave=$(segredo 'Senha externa de revisao, diferente da aplicação, 20 a 64 letras e números: ')
-  repetir=$(segredo 'Repita a senha externa: ')
-  [[ $chave =~ ^[a-zA-Z0-9]{20,64}$ && $chave == "$repetir" ]] || falhar 'Confira tamanho, caracteres e confirmação.'
-  if [[ -s $privado/api/CAREBYGABI_BOOTSTRAP_PASSWORD ]]; then
-    [[ $chave != "$(cat "$privado/api/CAREBYGABI_BOOTSTRAP_PASSWORD")" ]] || falhar 'Escolha outra senha.'
-  fi
-  hash=$(printf '%s\n' "$chave" | docker run --rm --network none -i --entrypoint caddy carebygabi-teste-https:2.11.9-duck0.5.0 hash-password)
-  unset chave repetir
-  [[ $hash =~ ^\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53}$ ]] || falhar 'Hash inválido.'
   install -d -m 700 "$pasta"
   salvar "$pasta/token" "$token"
-  salvar "$pasta/hash" "$hash"
-  unset token hash
+  unset token
+}
+# Recuperação local à VPS, para a instalação com uma única profissional ativa.
+recuperar() {
+  local conta nova repetir hash id
+  validar
+  [[ $(sql -c 'SELECT count(*) FROM usuarios WHERE ativo') == 1 ]] || falhar 'Exige exatamente uma conta ativa.'
+  conta=$(segredo 'Confirme o e-mail cadastrado na aplicação: ')
+  [[ $conta =~ ^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,63}$ ]] || falhar 'E-mail inválido.'
+  id=$(printf "SELECT id FROM usuarios WHERE ativo AND lower(email)=lower('%s');\n" "$conta" | sql)
+  [[ $id =~ ^[0-9a-f-]{36}$ ]] || falhar 'Conta não encontrada.'
+  nova=$(segredo 'Nova senha aleatória e exclusiva de 20 a 64 letras e números: ')
+  repetir=$(segredo 'Confirme a nova senha: ')
+  [[ $nova == "$repetir" && $nova =~ ^[a-zA-Z0-9]{20,64}$ ]] || falhar 'Confira os caracteres e a confirmação.'
+  hash=$(printf '%s\n' "$nova" | compor exec -T web caddy hash-password --algorithm bcrypt --bcrypt-cost 12)
+  unset nova repetir
+  [[ $hash =~ ^\$2[aby]\$12\$[./A-Za-z0-9]{53}$ ]] || falhar 'Não foi possível gerar a senha.'
+  fechar
+  compor stop web backend
+  sql <<SQL
+BEGIN;
+LOCK TABLE usuarios IN SHARE ROW EXCLUSIVE MODE;
+DO \$redefinir\$
+BEGIN
+  IF (SELECT count(*) FROM usuarios WHERE ativo) <> 1 THEN RAISE EXCEPTION 'Contas alteradas'; END IF;
+  UPDATE usuarios SET senha_hash='$hash', atualizado_em=NOW()
+    WHERE id='$id' AND ativo AND lower(email)=lower('$conta');
+  IF NOT FOUND THEN RAISE EXCEPTION 'Conta alterada'; END IF;
+  INSERT INTO logs_auditoria(usuario_id,acao,entidade,entidade_id,sucesso)
+    VALUES ('$id','SENHA_REDEFINIDA_ADMIN','USUARIO','$id',TRUE);
+END;
+\$redefinir\$;
+COMMIT;
+SQL
+  unset hash
+  echo 'Senha redefinida. Sessões encerradas. A entrada permanece fechada.'
+  subir
+  echo 'Após conferir a validação, execute Abrir.'
 }
 checar_entrada() {
-  local rota codigo
-  for rota in / /api/auth/csrf /api/pacientes; do
-    codigo=$(curl --noproxy '*' --silent --max-time 6 --resolve "$CARE_HOST:8443:154.64.32.250" -o /dev/null -w '%{http_code}' "https://$CARE_HOST:8443$rota") || return 1
-    [[ $codigo == 401 ]] || return 2
+  local rota codigo esperado teste
+  teste=$(mktemp -d "$privado/sonda.XXXXXXXX")
+  for rota in / /api/auth/csrf /api/auth/me /api/pacientes /api/auth/sessoes; do
+    case "$rota" in
+      /|/api/auth/csrf) esperado=200 ;;
+      *) esperado=401 ;;
+    esac
+    if ! codigo=$(curl --noproxy '*' --silent --max-time 6 --resolve "$CARE_HOST:8443:154.64.32.250" -D "$teste/headers" -o "$teste/body" -w '%{http_code}' "https://$CARE_HOST:8443$rota"); then
+      rm -rf -- "$teste"
+      return 1
+    fi
+    if [[ $codigo != "$esperado" ]] || grep -qi '^www-authenticate:' "$teste/headers" ||
+       { [[ $rota == / ]] && ! grep -q 'id="root"' "$teste/body"; } ||
+       { [[ $rota == /api/auth/csrf ]] && ! grep -q '"token"' "$teste/body"; }; then
+      echo "Resposta inesperada em $rota (HTTP $codigo)." >&2
+      rm -rf -- "$teste"
+      return 2
+    fi
   done
+  rm -rf -- "$teste"
 }
 abrir_duck() {
   local confirmado resultado ips
   validar
   ips=$(getent ahostsv4 "$CARE_HOST" | awk '{print $1}' | sort -u)
   [[ $ips == 154.64.32.250 ]] || falhar 'Confira o IPv4 no DuckDNS e aguarde o DNS.'
-  echo "Somente dados fictícios. Abrir publica HTTPS em $CARE_HOST:8443 com usuário revisao."
+  echo "Somente dados fictícios. Abrir publica HTTPS em $CARE_HOST:8443 com login exclusivo pela aplicação."
   read -r -p 'Digite o hostname sem porta para confirmar: ' confirmado
   [[ $confirmado == "$CARE_HOST" ]] || falhar 'Cancelado.'
   fechar
   compor build entrada-https
-  etapa 'Conferindo execução do Caddy com as restrições do contêiner, antes de pedir credenciais'
-  compor run --rm -T --no-deps --entrypoint sh entrada-https -ec 'caddy list-modules | grep -Fx dns.providers.duckdns'
   preparar_entrada
+  etapa 'Conferindo execução do Caddy com as restrições do contêiner, antes de abrir a porta'
+  compor run --rm -T --no-deps --entrypoint sh entrada-https -ec 'caddy list-modules | grep -Fx dns.providers.duckdns'
   # shellcheck disable=SC2016
   compor run --rm -T --no-deps --entrypoint sh entrada-https -ec '
     DUCKDNS_API_TOKEN=$(cat /credencial/token)
-    HASH_REVISAO=$(cat /credencial/hash)
-    export DUCKDNS_API_TOKEN HASH_REVISAO
+    export DUCKDNS_API_TOKEN
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
   '
-  etapa 'Aguardando emissão HTTPS e verificando bloqueio anônimo na página e API'
+  etapa 'Aguardando emissão HTTPS e verificando login e bloqueio anônimo da API'
   trap 'fechar || true' EXIT
   compor up -d --no-deps --no-build --force-recreate entrada-https
   for _ in {1..100}; do
     if checar_entrada; then
       trap - EXIT
-      echo "TLS válido localmente e três respostas 401. Teste de outra rede https://$CARE_HOST:8443/"
+      echo "TLS confirmado. Login e CSRF disponíveis, API privada e sem desafio Basic. Teste de outra rede https://$CARE_HOST:8443/"
       return 0
     else
       resultado=$?
@@ -254,7 +294,12 @@ case "$acao" in
       bootstrap
     else
       selecionar "$anterior"
-      [[ -f $privado/concluido ]] || falhar 'Finalize o primeiro acesso com Concluir antes de atualizar.'
+      if [[ ! -f $privado/concluido ]]; then
+        if ! duck || [[ ! -s $privado/api/CAREBYGABI_BOOTSTRAP_EMAIL ]]; then falhar 'Confira a instalação inicial.'; fi
+        [[ $(sql -c 'SELECT count(*) FROM usuarios WHERE ativo') == 1 ]] || falhar 'Confira a conta inicial.'
+        cmp -s "$dir/Esquema.txt" "$destino/Esquema.txt" || falhar 'Confira as migrations antes de atualizar.'
+        echo 'Atualização de acesso antes do primeiro login. Concluir continua pendente.'
+      fi
       copiar
       salvar "$raiz/anterior" "$anterior"
       selecionar "$nova"
@@ -264,6 +309,7 @@ case "$acao" in
     subir
     echo 'Revisão interna pronta. A entrada permanece parada até Abrir.'
     ;;
+  RecuperarSenha) recuperar ;;
   Validar) validar ;;
   Parar) fechar; compor stop web backend banco ;;
   Iniciar) subir ;;
