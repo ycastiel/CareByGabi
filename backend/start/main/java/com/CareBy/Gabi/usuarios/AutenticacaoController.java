@@ -7,12 +7,12 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
-import java.time.Instant;
+
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.Collections;
-import java.util.LinkedHashMap;
+
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,24 +37,19 @@ public class AutenticacaoController {
     public record CredenciaisLogin(@NotBlank String email, @NotBlank String senha) { }
     public record TrocaSenha(@NotBlank String atual, @NotBlank String nova) { }
     public record Perfil(UUID id, String nome, String email) { }
-    private record Tentativa(int falhas, Instant bloqueadoAte) { }
+    private final LimiteAcesso limite;
+    private final SessoesAtivas sessoes;
 
     private final JdbcTemplate jdbc;
     private final AuthenticationManager gerenciador;
     private final HttpSessionSecurityContextRepository contextoRepo;
     private final CsrfTokenRepository csrfRepo;
     private final PasswordEncoder encoder;
-    // Memória limitada por instância. O Access restringe a audiência da homologação.
-    private final Map<String, Tentativa> tentativas = Collections.synchronizedMap(
-        new LinkedHashMap<>(128, 0.75f, true) {
-            @Override protected boolean removeEldestEntry(Map.Entry<String, Tentativa> item) {
-                return size() > 4096;
-            }
-        });
-
     public AutenticacaoController(JdbcTemplate jdbc, AuthenticationManager gerenciador,
         HttpSessionSecurityContextRepository contextoRepo, CsrfTokenRepository csrfRepo,
-        PasswordEncoder encoder) {
+        PasswordEncoder encoder, LimiteAcesso limite, SessoesAtivas sessoes) {
+        this.limite = limite;
+        this.sessoes = sessoes;
         this.jdbc = jdbc;
         this.gerenciador = gerenciador;
         this.contextoRepo = contextoRepo;
@@ -71,20 +66,22 @@ public class AutenticacaoController {
     public Perfil entrar(@Valid @RequestBody CredenciaisLogin entrada,
             HttpServletRequest request, HttpServletResponse response) {
         String email = entrada.email().strip().toLowerCase(Locale.ROOT);
-        if (email.length() > 320 || entrada.senha().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email ou senha inválidos.");
+        String origem = request.getRemoteAddr();
+        var resultado = limite.reservar(email.length() > 320 ? "<invalido>" : email, origem);
+        if (resultado != LimiteAcesso.Resultado.LIVRE) {
+            if (resultado == LimiteAcesso.Resultado.BLOQUEOU) falha("LOGIN_BLOQUEADO");
+            response.setHeader("Retry-After", "900");
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
         }
-        String chave = email + ":" + request.getRemoteAddr();
-        Tentativa anterior = tentativas.get(chave);
-        if (anterior != null && anterior.bloqueadoAte() != null
-                && Instant.now().isBefore(anterior.bloqueadoAte())) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                "Muitas tentativas. Tente novamente em 15 minutos.");
+        if (email.length() > 320 || entrada.senha().getBytes(StandardCharsets.UTF_8).length > 72) {
+            falha("LOGIN_FALHA");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
         try {
             Authentication autenticado = gerenciador.authenticate(
                 UsernamePasswordAuthenticationToken.unauthenticated(email, entrada.senha()));
-            tentativas.remove(chave);
+            Perfil perfil = perfil(autenticado.getName());
+            limite.sucesso(email, origem);
             // Impede reutilização de um ID de sessão anterior ao login (session fixation).
             request.getSession(true);
             request.changeSessionId();
@@ -93,17 +90,31 @@ public class AutenticacaoController {
             SecurityContextHolder.setContext(contexto);
             contextoRepo.saveContext(contexto, request, response);
             csrfRepo.saveToken(null, request, response); // rotaciona CSRF; frontend obtém novo token
-            Perfil perfil = perfil(autenticado.getName());
+            sessoes.registrar(perfil.id(), request.getSession(), request.getHeader("User-Agent"));
             auditar(perfil.id(), "LOGIN_SUCESSO");
             return perfil;
         } catch (AuthenticationException ex) {
-            tentativas.compute(chave, (k, velho) -> {
-                int falhas = velho == null || velho.bloqueadoAte() != null && Instant.now().isAfter(velho.bloqueadoAte())
-                    ? 1 : velho.falhas() + 1;
-                return new Tentativa(falhas, falhas >= 5 ? Instant.now().plusSeconds(900) : null);
-            });
+            falha("LOGIN_FALHA");
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email ou senha inválidos.");
         }
+    }
+
+    private void falha(String acao) {
+        jdbc.update("INSERT INTO logs_auditoria (acao, entidade, sucesso) VALUES (?, 'USUARIO', FALSE)", acao);
+    }
+
+    @GetMapping("/sessoes")
+    public java.util.List<SessoesAtivas.Resumo> listar(Principal principal, HttpSession atual) {
+        return sessoes.listar(perfil(principal.getName()).id(), atual);
+    }
+
+    @DeleteMapping({"/sessoes", "/sessoes/{id}"})
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revogar(Principal principal, HttpSession atual, @PathVariable(required=false) UUID id) {
+        UUID usuario = perfil(principal.getName()).id();
+        int total = sessoes.revogar(usuario, atual, id);
+        if (id != null && total == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (total > 0) auditar(usuario, id == null ? "OUTRAS_SESSOES_REVOGADAS" : "SESSAO_REVOGADA");
     }
 
     @GetMapping("/me")
@@ -128,15 +139,17 @@ public class AutenticacaoController {
             HttpServletRequest request, HttpServletResponse response) {
         var conta = jdbc.query("SELECT id, senha_hash FROM usuarios WHERE LOWER(email) = LOWER(?) AND ativo = TRUE",
             (rs, i) -> Map.entry(rs.getObject(1, UUID.class), rs.getString(2)), principal.getName());
-        if (conta.isEmpty() || !encoder.matches(dados.atual(), conta.get(0).getValue())) {
+        if (conta.isEmpty() || dados.atual().getBytes(StandardCharsets.UTF_8).length > 72 || !encoder.matches(dados.atual(), conta.get(0).getValue())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Senha atual incorreta.");
         }
         int bytes = dados.nova().getBytes(StandardCharsets.UTF_8).length;
         if (dados.nova().length() < 14 || bytes > 72) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nova senha: mínimo 14 caracteres e máximo 72 bytes.");
         }
-        jdbc.update("UPDATE usuarios SET senha_hash = ?, atualizado_em = NOW() WHERE id = ?",
-            encoder.encode(dados.nova()), conta.get(0).getKey());
+        if (jdbc.update("UPDATE usuarios SET senha_hash = ?, atualizado_em = NOW() WHERE id = ? AND senha_hash = ?",
+            encoder.encode(dados.nova()), conta.get(0).getKey(), conta.get(0).getValue()) != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        sessoes.revogar(conta.get(0).getKey(), request.getSession(), null);
         auditar(conta.get(0).getKey(), "SENHA_ALTERADA");
         // Cada requisição compara o hash atual com o que a sessão tinha no login.
         // Assim, outras sessões deixam de ser aceitas depois de uma troca de senha.

@@ -15,13 +15,12 @@ services:
     command:
       - |
         DUCKDNS_API_TOKEN=$$(cat /credencial/token)
-        HASH_REVISAO=$$(cat /credencial/hash)
-        test -n "$$DUCKDNS_API_TOKEN" && test -n "$$HASH_REVISAO" || exit 1
-        export DUCKDNS_API_TOKEN HASH_REVISAO
+        test -n "$$DUCKDNS_API_TOKEN" || exit 1
+        export DUCKDNS_API_TOKEN
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     volumes:
       - ./Entrada.Caddyfile:/etc/caddy/Caddyfile:ro
-      - "${PRIVADO:?}/duck:/credencial:ro"
+      - "${PRIVADO:?}/duck/token:/credencial/token:ro"
       - certificados:/data
     networks: [entrada, saida-https]
     restart: unless-stopped

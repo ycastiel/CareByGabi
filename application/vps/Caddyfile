@@ -22,6 +22,8 @@
 			header_up -X-Forwarded-*
 			header_up -CF-Access-*
 			header_up -Authorization
+			header_up X-Forwarded-For {http.request.header.X-Care-Cliente}
+			header_up -X-Care-Cliente
 			header_up Host {$CARE_HOST}:{$CARE_PORT}
 			header_up X-Forwarded-Host {$CARE_HOST}:{$CARE_PORT}
 			header_up X-Forwarded-Proto https

@@ -14,11 +14,19 @@ https://{$CARE_HOST}:8443 {
 		resolvers 1.1.1.1 8.8.8.8
 		propagation_timeout 5m
 	}
-	basic_auth bcrypt CareByGabi {
-		revisao {$HASH_REVISAO}
-	}
-	reverse_proxy web:8080 {
-		header_up -Authorization
-		header_up -Proxy-Authorization
-	}
+    @autenticacao path /api/auth/*
+    request_body @autenticacao {
+        max_size 16KB
+    }
+    header {
+        -Server
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        X-Frame-Options DENY
+    }
+    reverse_proxy web:8080 {
+        header_up -Authorization
+        header_up -Proxy-Authorization
+        header_up X-Care-Cliente {remote_host}
+    }
 }

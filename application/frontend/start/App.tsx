@@ -148,6 +148,9 @@ export default function App() {
       <label>E-mail<CampoIcone icone="usuario"><input type="email" autoComplete="username" placeholder="Seu e-mail profissional" required value={usuarioDigitado} onChange={e => setUsuarioDigitado(e.target.value)}/></CampoIcone></label>
       <label>Senha<CampoIcone icone="cadeado"><input type="password" autoComplete="current-password" placeholder="Sua senha" required value={senhaDigitada} onChange={e => setSenhaDigitada(e.target.value)}/></CampoIcone></label>
       <button className="botao primario login-botao" disabled={ocupado} type="submit">{ocupado ? 'Conectando...' : 'Entrar no consultório'}<Icone nome="seta" tamanho={18}/></button>
+      <details className="ajuda-acesso"><summary>Esqueci minha senha</summary>
+        <div>Peça ao administrador do CareByGabi uma redefinição por um canal combinado. Nunca envie sua senha atual. Se houve muitas tentativas, aguarde 15 minutos.</div>
+      </details>
       <div className="login-nota">O acesso é pessoal. Encerre a sessão ao terminar.</div>
     </form></div></div>
 

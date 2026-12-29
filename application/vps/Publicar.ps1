@@ -1,7 +1,7 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [ValidateSet('Plano','Conferir','Compilar','Publicar','Validar','Abrir','Concluir','Fechar','Parar','Iniciar','Reverter','Host','RepararEntrada')]
+    [ValidateSet('Plano','Conferir','Compilar','Publicar','Validar','Abrir','Concluir','Fechar','Parar','Iniciar','Reverter','Host','RecuperarSenha','EnsaioProducao')]
     [string]$Acao = 'Plano',
     [string]$Servidor,
     [string]$Chave = (Join-Path $HOME '.ssh/xdc_vps'),
@@ -50,8 +50,8 @@ function Preparar-Artefatos([string]$Temp,[string]$Saida) {
     try {
         $ambientes = @(Get-ChildItem -Recurse -File -Force -Filter '.env*' | Where-Object { $_.Name -notlike '*.example' })
         if ($ambientes.Count) { throw 'Foi encontrado um arquivo de ambiente versionado. Revise o Git.' }
-        Etapa-Care 'Frontend de homologacao | npm ci, lint e build'
-        $env:VITE_AMBIENTE = 'homologacao'
+        $env:VITE_AMBIENTE = if ($Acao -eq 'EnsaioProducao') { 'producao' } else { 'homologacao' }
+        Etapa-Care "Frontend de $env:VITE_AMBIENTE | npm ci, lint e build"
         $npm = if ($windowsLocal) { 'npm.cmd' } else { 'npm' }
         & $npm ci --include=dev --no-audit --no-fund
         Conferir-Codigo 'npm ci'
@@ -85,8 +85,10 @@ function Preparar-Artefatos([string]$Temp,[string]$Saida) {
         Copy-Item -LiteralPath $jars[0].FullName -Destination (Join-Path $Saida 'api/app.jar')
         Copy-Item 'application/docker/Dockerfile.backend' -Destination (Join-Path $Saida 'api')
         Copy-Item 'application/frontend/artefatos' -Destination (Join-Path $Saida 'site') -Recurse
-        foreach ($arq in @('Compose.yaml','Caddyfile','Tunel.yaml','DuckDNS.yaml','Entrada.Caddyfile','Dockerfile.DuckDNS','Operar.sh')) {
+        if ($Acao -ne 'EnsaioProducao') {
+          foreach ($arq in @('Compose.yaml','Caddyfile','Tunel.yaml','DuckDNS.yaml','Entrada.Caddyfile','Dockerfile.DuckDNS','Operar.sh')) {
             Copy-Item "application/vps/$arq" -Destination $Saida
+          }
         }
         $migrations = @(Get-ChildItem 'backend/start/main/resources/database/flyway/migration' -File -Recurse -Filter '*.sql' | Sort-Object FullName)
         if ($migrations.Count -lt 2) { throw 'Migrations ausentes.' }
@@ -112,43 +114,26 @@ function Preparar-Artefatos([string]$Temp,[string]$Saida) {
     }
 }
 if ($Acao -eq 'Plano') {
-    Write-Host 'Plano local. Nenhuma conexao iniciada. Leia docs/DuckDNS.md.'
+    Write-Host 'Plano local. Nenhuma conexao iniciada. Leia docs/Acesso83.md.'
     Write-Host 'Compilar -> Conferir -> Publicar -> Validar -> Abrir -> login -> Concluir -> Abrir.'
     Write-Host 'Fechar fecha a entrada. Parar desliga apenas carebygabi-teste. Producao fora deste script.'
     return
 }
-if ($Acao -notin @('Compilar','Plano')) {
+if ($Acao -notin @('Compilar','Plano','EnsaioProducao')) {
     if ($Servidor -notmatch '^[a-z_][a-z0-9_-]*@[a-z0-9][a-z0-9.-]*$') { throw 'Informe -Servidor usuario@host.' }
     if (-not (Test-Path -LiteralPath $Chave -PathType Leaf)) { throw 'Chave SSH ausente. Informe -Chave.' }
 }
 $modo = if ($MostrarDigitacao) { 'visivel' } else { 'oculto' }
-if ($Acao -eq 'RepararEntrada') {
-    Confirmar-Care 'RepararEntrada'
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('carefix-' + [guid]::NewGuid().ToString('N'))
-    $pasta = Split-Path $tmp -Leaf
-    try {
-        $null = New-Item -ItemType Directory -Path $tmp
-        foreach ($nome in @('Operar.sh','Dockerfile.DuckDNS','RepararEntrada.sh')) {
-            $conteudo = [IO.File]::ReadAllText((Join-Path $PSScriptRoot $nome)).Replace("`r`n","`n")
-            [IO.File]::WriteAllText((Join-Path $tmp $nome),$conteudo,[Text.UTF8Encoding]::new($false))
-        }
-        & scp -q -r -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i $Chave $tmp "${Servidor}:$pasta"
-        Conferir-Codigo 'SCP'
-        Executar-SshCare "set -e; sudo bash ./$pasta/RepararEntrada.sh; rm -rf -- ./$pasta"
-    } finally {
-        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
-    }
-    return
-}
 if ($Acao -eq 'Conferir') {
     Etapa-Care 'Consulta de recursos e projetos. Nenhum deploy'
     Executar-SshCare 'set -e; nproc; free -h; df -h / /var/lib/docker; sudo docker compose version; sudo docker compose ls -a; sudo docker ps; sudo docker stats --no-stream'
     return
 }
-if ($Acao -in @('Compilar','Publicar')) {
+if ($Acao -in @('Compilar','Publicar','EnsaioProducao')) {
     $branch = & git -C $raiz branch --show-current
     Conferir-Codigo 'Git'
-    if ($branch -cne 'desenvolvimento') { throw 'Somente a branch desenvolvimento e aceita para a revisao.' }
+    $esperada = if ($Acao -eq 'EnsaioProducao') { 'main' } else { 'desenvolvimento' }
+    if ($branch -cne $esperada) { throw "Use a branch $esperada para $Acao." }
     $alteracoes = & git -C $raiz status --porcelain
     Conferir-Codigo 'git status'
     if ($alteracoes) { throw 'Revise e commite as alteracoes locais antes de empacotar o HEAD.' }
@@ -161,6 +146,10 @@ if ($Acao -in @('Compilar','Publicar')) {
     $saida = Join-Path $temp 'entrega'
     try {
         Preparar-Artefatos $temp $saida
+        if ($Acao -eq 'EnsaioProducao') {
+            Write-Host "Ensaio local do commit $hash. Artefatos temporarios. Nenhuma conexao remota ou publicacao."
+            return
+        }
         if ($Acao -eq 'Compilar') { Write-Host 'Compilacao concluida sem conectar a VPS.'; return }
         Etapa-Care 'Inventario antes de publicar'
         Executar-SshCare 'set -e; free -h; df -h /; sudo docker compose version; sudo docker stats --no-stream'

@@ -1,0 +1,9 @@
+.sessoes { padding: 1.4rem; display: grid; gap: 1rem; color: #174a60; overflow: auto; }
+.sessoes p, .ajuda-acesso { font-size: .91rem; line-height: 1.55; margin: 0; }
+.sessoes article { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; padding: 1rem; background: linear-gradient(135deg,#e1f8ff,#e4f7ed); border: 1px solid #b5dfe8; border-radius: 18px; }
+.sessoes article div { flex: 1 1 12rem; }
+.sessoes small { display: block; margin-top: .28rem; }
+.sessoes .botao:not(.primario) { color: #174a60; background: #ffffffcf; border: 1px solid #acd1dc; }
+.ajuda-acesso { margin-top: .9rem; color: #25596e; }
+.ajuda-acesso summary { cursor: pointer; font-weight: 600; }
+.ajuda-acesso div { margin-top: .5rem; }
